@@ -17,7 +17,7 @@ use cosmogon_sim::Universe;
 
 use crate::sim::{Sim, Target};
 use crate::state::AppState;
-use crate::ui::{UiState, ACCENT, CIV, DANGER, LIFE, MUTED, PANEL, TEXT};
+use crate::ui::{UiState, ACCENT, CIV, DANGER, LIFE, MUTED, TEXT};
 
 /// Snapshots kept per session (thinned evenly when full).
 pub const MAX_SNAPSHOTS: usize = 40;
@@ -114,8 +114,9 @@ pub fn timeline_strip(mut contexts: EguiContexts, ui_state: Res<UiState>, mut si
     let now = time.elapsed_secs_f64();
     let mut rewind: Option<usize> = None;
     let mut go: Option<Target> = None;
-    let frame = egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(14, 4));
-    egui::TopBottomPanel::bottom("history_strip").exact_height(24.0).frame(frame).show(ctx, |ui| {
+    // A bare rail over the scene, aligned with the timeline island beneath it.
+    let frame = egui::Frame::new().inner_margin(egui::Margin { left: 22, right: 22, top: 6, bottom: 4 });
+    egui::TopBottomPanel::bottom("history_strip").exact_height(26.0).frame(frame).show_separator_line(false).show(ctx, |ui| {
         let u = &sim.universe;
         let (t0, t1) = (tl.snaps.first().map(|s| s.time).unwrap_or(u.start_time).min(u.start_time), u.time.max(u.start_time + 1.0));
         let (rect, _) = ui.allocate_exact_size(ui.available_size(), egui::Sense::hover());
