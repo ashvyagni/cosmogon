@@ -73,9 +73,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> @locatio
         col += emit * gas * trans * dt;
         trans *= exp(-dust * dt * 4.0);
     }
-    // The cluster's glow at the heart.
+    // The cluster's glow at the heart, seen from outside it. From among its stars every ray
+    // passes "close" to the centre and the glow fogged the whole view grey; there the stars
+    // themselves show.
     let tc = max(-b, 0.0);
     let closest = length(cam + dir * tc);
-    col += vec3<f32>(0.75, 0.85, 1.0) * exp(-closest * closest * 900.0) * 0.5;
+    col += vec3<f32>(0.75, 0.85, 1.0) * exp(-closest * closest * 900.0) * 0.5 * smoothstep(0.03, 0.1, length(cam));
     return vec4<f32>(col * neb.params.x * 2.6, 0.0);
 }
