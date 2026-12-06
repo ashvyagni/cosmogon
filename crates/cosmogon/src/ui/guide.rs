@@ -223,10 +223,11 @@ pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, bindings
                     let mut active = None;
                     for (i, t) in TOPICS.iter().enumerate() {
                         let on = ui_state.guide_topic == i;
+                        // Labels unselectable so they don't take the click from the row.
                         let row = ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 10.0;
-                            ui.label(egui::RichText::new(format!("{:02}", i + 1)).font(brand::mono(11.0)).color(if on { EMBER } else { INK_DIM }));
-                            ui.label(egui::RichText::new(t.title).size(13.0).color(if on { INK } else { INK_DIM })).rect
+                            ui.add(egui::Label::new(egui::RichText::new(format!("{:02}", i + 1)).font(brand::mono(11.0)).color(if on { EMBER } else { INK_DIM })).selectable(false));
+                            ui.add(egui::Label::new(egui::RichText::new(t.title).size(13.0).color(if on { INK } else { INK_DIM })).selectable(false)).rect
                         });
                         if on {
                             active = Some(row.inner);
