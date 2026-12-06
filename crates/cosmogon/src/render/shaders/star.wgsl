@@ -38,5 +38,14 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Fewer, larger cells (giants) have much higher contrast.
     let contrast = 0.07 + 0.35 * clamp(1.0 - cells_n / 60.0, 0.0, 1.0);
     let k = max(limb, 0.05) * (1.0 + contrast * cells + faculae) * (1.0 - 0.75 * spot);
-    return vec4<f32>(star.color.rgb * k, 1.0);
+    // Far away the disc is a few pixels and its HDR feeds the bloom glare. Resolved up close,
+    // that same HDR clips to a flat white disc, so compress the peak to a level the tonemapper
+    // keeps: limb darkening, granulation and spots then show.
+    let resolved = smoothstep(0.03, 0.004, length(fwidth(n)));
+    let peak = max(max(star.color.r, star.color.g), max(star.color.b, 1e-4));
+    let scale = mix(1.0, min(peak, 0.8) / peak, resolved);
+    // Up close the cooler, higher layers seen at the limb read redder, and granulation shows.
+    let warm = mix(vec3<f32>(1.0), mix(vec3<f32>(1.0, 0.5, 0.22), vec3<f32>(1.0, 0.93, 0.82), sqrt(mu)), resolved);
+    let grain = 1.0 + resolved * 0.12 * cells;
+    return vec4<f32>(star.color.rgb * k * scale * warm * grain, 1.0);
 }
