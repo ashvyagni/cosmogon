@@ -271,7 +271,9 @@ pub fn keycap(ui: &mut egui::Ui, key: &str) -> egui::Response {
 
 /// The one filled button in a view: ember with dark ink, for its primary action.
 pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
-    ui.add(egui::Button::new(egui::RichText::new(text).strong().color(Color32::from_rgb(20, 14, 4))).fill(EMBER).min_size(Vec2::new(120.0, 30.0)))
+    // Grow atoms either side centre the label once min_size widens the button.
+    let label = egui::RichText::new(text).strong().color(Color32::from_rgb(20, 14, 4));
+    ui.add(egui::Button::new((egui::Atom::grow(), label, egui::Atom::grow())).fill(EMBER).min_size(Vec2::new(120.0, 30.0)))
 }
 
 /// A menu row in the HOME family, compact: mono index, label, one plain line on what it does.
