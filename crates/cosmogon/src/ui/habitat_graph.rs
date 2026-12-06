@@ -87,7 +87,7 @@ impl View {
     }
     pub fn settings(&mut self, ui: &mut egui::Ui) -> bool {
         let before = self.layout.clone();
-        ui.strong("Recorded graph layout");
+        super::heading(ui, "Recorded graph layout");
         ui.label("Display choices are reusable on other recordings. Window fractions use the current complete aligned time extent; raw values and full exports are unchanged.");
         self.toolbar(ui);
         ui.horizontal(|ui| {
@@ -228,7 +228,7 @@ impl View {
         }
         let painter = ui.painter_at(rect);
         let marks = ui.painter().with_clip_rect(plot.intersect(ui.clip_rect()));
-        painter.rect_filled(plot, 4., egui::Color32::from_rgb(11, 12, 16));
+        painter.rect_filled(plot, 4., super::brand::GRAPHITE);
         let x = |t: f64| {
             plot.left()
                 + plot.width()
@@ -352,7 +352,7 @@ impl View {
                 d.value
                     .and_then(|v| self.layout.scale.forward(v, self.layout.signed_threshold)),
             ) {
-                marks.circle_filled(at(d, y, bounds), 4., egui::Color32::WHITE);
+                marks.circle_filled(at(d, y, bounds), 4., super::brand::INK);
             }
         } else if let Some(d) = series
             .first()
