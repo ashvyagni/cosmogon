@@ -116,11 +116,15 @@ pub fn bake_surface(body: &Body, vegetated: bool, width: u32) -> BakedSurface {
         par_rows(width, height, 1, |y, row| {
             for x in 0..width {
                 let d = texel_dir(x, y, width, height);
-                // Domain-warped noise gives swirling storm-like structure.
-                let w = fbm3(seed ^ 0xC10D, [d[0] * 2.0, d[1] * 2.0, d[2] * 2.0], 3, 2.0, 0.5);
-                let n = fbm3(seed ^ 0xC10E, [d[0] * 3.0 + w, d[1] * 3.0 - w, d[2] * 5.0], 6, 2.1, 0.55) as f32;
+                // Domain-warped noise gives swirling storm-like structure. Each axis gets its own
+                // warp: one shared offset slid every point along the same diagonal, combing the
+                // clouds into parallel streaks.
+                let q = [d[0] * 2.0, d[1] * 2.0, d[2] * 2.0];
+                let w = |s: u64| fbm3(seed ^ s, q, 3, 2.0, 0.5) * 1.2;
+                let n = fbm3(seed ^ 0xC10E, [d[0] * 3.0 + w(0xC10D), d[1] * 3.0 + w(0xC10F), d[2] * 4.0 + w(0xC110)], 6, 2.1, 0.55) as f32;
                 let lat_band = (1.0 - (d[2] as f32).abs()).powf(0.4);
-                let v = ((n * 1.6 + coverage - 0.55) * 2.2 * lat_band).clamp(0.0, 1.0);
+                // A steeper ramp gives cloud banks defined edges instead of a milky veil.
+                let v = ((n * 1.6 + coverage - 0.55) * 3.2 * lat_band).clamp(0.0, 1.0);
                 row[x as usize] = (v * 255.0) as u8;
             }
         })
