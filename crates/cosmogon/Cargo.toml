@@ -36,3 +36,8 @@ dev = ["bevy/dynamic_linking"]
 [package.metadata.bundle]
 name = "Cosmogon"
 identifier = "org.cosmogon.app"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Already in the tree through winit/wgpu; used to keep scripted captures from stealing focus.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
