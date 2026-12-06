@@ -232,7 +232,7 @@ pub fn panel(
     let mut open = state.vehicle_open;
     let max_height = (ctx.available_rect().height() - 210.).max(240.);
     let form = &mut *form;
-    egui::Window::new("Supply vehicles").open(&mut open).default_pos([345.,82.]).default_width(600.).default_height(570.).max_height(max_height).show(ctx,|ui| {
+    super::brand::window(ctx, egui::Window::new("Supply vehicles").default_pos([345.,82.]).default_width(600.).default_height(570.).max_height(max_height), "Supply vehicles", &mut open, |ui| {
         if form.pane < 4 {ui.label("Finite propellant and cargo · authored free-space propulsion bench");}
         if form.pane == 9 {ui.label("Piecewise cargo-removal mass epochs · no world delivery");}
         ui.horizontal_wrapped(|ui|{for (i,label) in ["Design","Burn plan","Results","Models & files","World flight","Recorded flight","Flight models & files","Approach","Footprint & loads","Cargo epochs"].iter().enumerate(){ui.selectable_value(&mut form.pane,i,*label);}});
