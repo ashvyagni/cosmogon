@@ -184,38 +184,17 @@ use cosmogon_sim::Universe;
 pub const MANIFEST_FORMAT: &str = "cosmogon-sandbox";
 pub const MANIFEST_VERSION: u32 = 1;
 
-/// The offline profile. Accounts (later) map onto profiles without changing save layout.
+/// The active local profile's folder (see `profiles`); `local` until someone picks another.
 pub fn profile_dir() -> PathBuf {
-    data_dir().join("profiles").join("local")
+    crate::profiles::profiles_root(&data_dir()).join(crate::profiles::active_id())
 }
 
 pub fn sandboxes_dir() -> PathBuf {
     profile_dir().join("sandboxes")
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
-pub struct Profile {
-    pub id: String,
-    pub display_name: String,
-    pub created_unix: u64,
-}
-
 pub fn now_unix() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
-/// Load the local profile, creating it on first run.
-pub fn ensure_profile() -> Profile {
-    let path = profile_dir().join("profile.json");
-    if let Some(p) = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str(&s).ok()) {
-        return p;
-    }
-    let p = Profile { id: "local".into(), display_name: "Local profile".into(), created_unix: now_unix() };
-    let _ = std::fs::create_dir_all(profile_dir());
-    if let Ok(s) = serde_json::to_string_pretty(&p) {
-        let _ = std::fs::write(path, s);
-    }
-    p
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -309,7 +288,7 @@ impl Manifest {
             checkpoints: Vec::new(),
             bookmarks: Vec::new(),
             edits: 0,
-            owner: ensure_profile().id,
+            owner: crate::profiles::active_id(),
         }
     }
 
