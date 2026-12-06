@@ -70,6 +70,67 @@ fn shadowing(p: vec3<f32>, l: vec3<f32>) -> f32 {
     return lit;
 }
 
+// Rotate a world-frame vector into the body's spinning frame.
+fn to_body(v: vec3<f32>) -> vec3<f32> {
+    let q = planet.orient;
+    return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
+}
+
+// Inverse of dir_from_uv.
+fn uv_from_dir(d: vec3<f32>) -> vec2<f32> {
+    return vec2<f32>(fract(atan2(d.y, d.x) / 6.2831853), acos(clamp(d.z, -1.0, 1.0)) / 3.1415927);
+}
+
+fn rand1(x: f32) -> f32 {
+    return fract(sin(x) * 43758.5453);
+}
+
+// Long-lived oval storms riding the bands (deterministic per world, visual only). The first
+// is large and reddish, like a great red spot; the others are pale ovals.
+// Zonal jet: how far the band at latitude `lat` has drifted per unit of flow phase.
+fn jet_at(lat: f32, seed: f32) -> f32 {
+    return 0.006 * cos(lat * 14.0 + seed) + 0.003 * cos(lat * 5.0);
+}
+
+// `u0` is the unsheared longitude: each storm drifts with the jet at its own latitude as a
+// whole, instead of being smeared by the latitude-dependent band shear.
+fn storms(base_in: vec3<f32>, u0: f32, v: f32, seed: f32, flow: f32) -> vec3<f32> {
+    var base = base_in;
+    let count = 1 + i32(rand1(seed * 3.7) * 3.0);
+    for (var i = 0; i < count; i++) {
+        let fi = f32(i);
+        let su = rand1(seed * 1.31 + fi * 17.17);
+        let sv = 0.5 + (rand1(seed * 2.17 + fi * 7.91) - 0.5) * 0.42;
+        let size = select(mix(0.018, 0.032, rand1(seed + fi * 5.3)), mix(0.035, 0.055, rand1(seed * 0.7)), i == 0);
+        var du = u0 + jet_at(1.5707963 - sv * 3.1415927, seed) * flow - su;
+        du = du - round(du);
+        let stretch = 2.2 / max(sin(sv * 3.1415927), 0.2);
+        let e = (du * du) / (size * size * stretch * stretch * 0.25) + ((v - sv) * (v - sv)) / (size * size);
+        if (e < 1.6) {
+            let ang = atan2(v - sv, du * 0.5 / stretch) + e * 3.5;
+            let swirl = vnoise(vec3<f32>(cos(ang) * 2.5, sin(ang) * 2.5, e * 2.0 + seed));
+            let core = 1.0 - smoothstep(0.55, 1.0, e);
+            let collar = smoothstep(0.75, 1.0, e) * (1.0 - smoothstep(1.0, 1.5, e));
+            let tint = select(vec3<f32>(1.0, 0.98, 0.95), base * vec3<f32>(1.2, 0.68, 0.5), i == 0);
+            base = mix(base, tint * (0.9 + 0.16 * swirl), core * select(0.6, 0.9, i == 0));
+            // Ovals are outlined by a darker, turbulent wake where they shear the band.
+            base = mix(base, base * vec3<f32>(0.62, 0.55, 0.5), collar * (0.55 + 0.25 * swirl));
+        }
+    }
+    return base;
+}
+
+// Sunlight colour after the slant path through the air: blue is scattered out first, so
+// light grazing in near the terminator arrives orange, then red. Normalised to 1 at noon.
+fn airmass_tint(mu: f32) -> vec3<f32> {
+    if (planet.atmo.a <= 0.0 || (planet.look.x > 0.5 && planet.look.x < 1.5)) {
+        return vec3<f32>(1.0);
+    }
+    let b = planet.atmo.rgb / max(max(planet.atmo.r, planet.atmo.g), max(planet.atmo.b, 1e-3));
+    let air = 1.0 / max(mu, 0.035) - 1.0;
+    return exp(-b * planet.atmo.a * 0.22 * air);
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var n = normalize(in.world_normal);
@@ -91,15 +152,25 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // Giants: bands drift at different speeds (zonal jets), and fine turbulence
         // displaces the lookup so structure continues below the texture resolution.
         let lat = asin(clamp(d.z, -1.0, 1.0));
-        let jet = 0.006 * cos(lat * 14.0 + seed) + 0.003 * cos(lat * 5.0);
+        let jet = jet_at(lat, seed);
         uv.x += jet * planet.look.z;
         let q = vec3<f32>(d.x * 900.0, d.y * 900.0, d.z * 2400.0) + seed;
         let warp = vec2<f32>(fbm4(q), fbm4(q + vec3<f32>(5.2, 1.3, 7.7))) * 0.35 / tex_w;
         uv += warp * zoom;
+        // Band edges shear into festoons and eddies at a scale readable from any distance.
+        let drift = planet.look.z * 0.0004;
+        let fq = vec3<f32>(d.x * 4.0 + drift, d.y * 4.0 - drift, d.z * 22.0) + vec3<f32>(seed * 0.37);
+        uv.y += fbm4(fq) * 0.010 + fbm4(fq * 3.1) * 0.003;
     }
 
     let surf = textureSample(albedo_tex, albedo_samp, uv);
     var base = surf.rgb;
+    if (style > 0.5 && style < 1.5) {
+        // Richer belts and zones than the baked map alone.
+        let lum = dot(base, vec3<f32>(0.3, 0.59, 0.11));
+        base = clamp((mix(vec3<f32>(lum), base, 1.45) - vec3<f32>(0.6)) * 1.2 + vec3<f32>(0.6), vec3<f32>(0.0), vec3<f32>(1.0));
+        base = storms(base, in.uv.x, uv.y, seed, planet.look.z);
+    }
     let cloud_uv = vec2<f32>(fract(uv.x + planet.params.x), uv.y);
     // Clouds burn off over a molten surface.
     var cloud = textureSample(cloud_tex, cloud_samp, cloud_uv).r * planet.params.y * (1.0 - clamp(planet.heat.x * 3.0, 0.0, 1.0));
@@ -122,21 +193,58 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
 
     let p = (in.world_position.xyz - planet.center.xyz) / planet.center.w;
     let shadow = shadowing(p, l);
+    let ng = normalize(in.world_normal);
+    // Water stays smooth; relief bump applies to land only.
+    let water = surf.a * planet.params.w;
+    n = normalize(mix(n, ng, water));
     let ndl = dot(n, l);
-    let lambert = max(ndl, 0.0) * shadow;
-    // A soft terminator stands in for atmospheric twilight.
-    let twilight = smoothstep(-0.12, 0.08, ndl) * 0.06 * planet.atmo.a * shadow;
+    let mu_geo = dot(ng, l);
+    let ndv = max(dot(n, v), 0.0);
+    let tint = airmass_tint(max(mu_geo, 0.0));
 
-    // A whisper of starlight/airglow keeps the night side from being pure black.
-    var color = base * (lambert + twilight + 0.012);
+    // Airless rock (Moon, Mercury) back-scatters: Lommel–Seeliger keeps the full disc flat
+    // instead of fading to the limb like a Lambert ball.
+    var diffuse = max(ndl, 0.0);
+    if (style < 0.5 && planet.atmo.a < 0.05) {
+        let ls = 2.0 * max(ndl, 0.0) / (max(ndl, 0.0) + ndv + 1e-4);
+        diffuse = mix(diffuse, ls, 0.7);
+    }
 
-    // Sun glint on oceans (water mask in the alpha channel).
+    // Cloud shadows: look up the cloud deck where the sun ray towards this point crosses it.
+    let lb = to_body(l);
+    let mu_b = dot(d, lb);
+    let reach = 0.006 / max(mu_b, 0.12);
+    let shadow_uv = uv_from_dir(normalize(d + (lb - d * mu_b) * reach));
+    let shadow_cloud = textureSampleGrad(cloud_tex, cloud_samp, vec2<f32>(fract(shadow_uv.x + planet.params.x), shadow_uv.y), dpdx(cloud_uv), dpdy(cloud_uv)).r
+        * planet.params.y * (1.0 - clamp(planet.heat.x * 3.0, 0.0, 1.0));
+    let ground_light = tint * diffuse * shadow * (1.0 - 0.55 * clamp(shadow_cloud, 0.0, 1.0));
+    // A soft terminator stands in for atmospheric twilight, coloured by the long air path.
+    let twilight = smoothstep(-0.12, 0.08, ndl) * 0.06 * planet.atmo.a * shadow * mix(tint, vec3<f32>(1.0), 0.3);
+
+    // A whisper of starlight/airglow keeps the night side from being pure black. Its albedo is
+    // capped: otherwise bright ice in polar night (Mars's north cap in winter) glows as a
+    // grey disc against dark rock, though nothing lights it.
+    var color = base * (ground_light + twilight) + min(base, vec3<f32>(0.12)) * 0.02;
+
+    // Oceans: a pinpoint sun glint, a broad glitter path, and the sky in the Fresnel rim.
     let h = normalize(l + v);
-    let glint = pow(max(dot(n, h), 0.0), 2000.0) * surf.a * planet.params.w * lambert;
-    color += vec3<f32>(1.0, 0.95, 0.85) * glint * 0.25 * (1.0 - cloud);
+    let ndh = max(dot(n, h), 0.0);
+    let fresnel = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+    let sun_spec = (pow(ndh, 2000.0) * 0.25 + pow(ndh, 160.0) * 0.03 * (0.6 + 0.8 * finer)) * (0.3 + fresnel);
+    let day = smoothstep(-0.08, 0.25, mu_geo) * shadow;
+    let sky = planet.atmo.rgb * planet.atmo.a * 0.06 * fresnel * day;
+    color += (vec3<f32>(1.0, 0.95, 0.85) * tint * sun_spec * max(ndl, 0.0) * shadow + sky) * water * (1.0 - cloud);
 
-    // Clouds over the surface.
-    color = mix(color, vec3<f32>(0.95) * (lambert + twilight), clamp(cloud, 0.0, 1.0));
+    // Clouds: lit with a soft wrap (light diffuses through the deck), thin clouds a little
+    // greyer than thick tops, reddened at sunset like the ground.
+    let wrap = clamp((mu_geo + 0.22) / 1.22, 0.0, 1.0) * shadow;
+    let cloud_col = vec3<f32>(0.95) * mix(0.78, 1.0, clamp(cloud, 0.0, 1.0)) * (tint * wrap + twilight);
+    color = mix(color, cloud_col, clamp(cloud, 0.0, 1.0));
+
+    // Haze-topped giants and cloud decks darken toward the limb.
+    if (style > 0.5) {
+        color *= mix(0.45, 1.0, pow(max(dot(ng, v), 0.0), 0.45));
+    }
 
     color *= planet.sun_color.rgb * planet.sun.w;
 
@@ -156,7 +264,15 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
 
     // Artificial lights on the night side — the signature of an industrial civilization.
-    let lights = textureSample(lights_tex, lights_samp, in.uv).r;
+    // Up close the lights texture is coarser than a city: break each texel into street-scale
+    // clusters so it reads as settlements rather than glowing squares.
+    // Measured against the lights texture's own size: it is far coarser than the albedo.
+    let lights_w = f32(textureDimensions(lights_tex).x);
+    let lights_zoom = clamp(1.0 - fwidth(in.uv.x) * lights_w * 1.5, 0.0, 1.0);
+    let lk = lights_w / 6.2831853;
+    let streets = smoothstep(0.5, 0.85, vnoise(d * lk * 10.0 + seed * 1.7)) * 1.4
+        + 0.9 * smoothstep(0.62, 0.95, vnoise(d * lk * 18.0 + seed));
+    let lights = textureSample(lights_tex, lights_samp, in.uv).r * mix(1.0, streets, lights_zoom);
     color += vec3<f32>(1.0, 0.68, 0.32) * lights * night * (1.0 - 0.75 * cloud) * planet.params.z;
 
     return vec4<f32>(color, 1.0);
