@@ -101,7 +101,7 @@ fn control(
         );
     }
     ui.label(egui::RichText::new("Edits are undoable. Derived values stay locked and update from their inputs. ‘Reset’ restores this selection's snapshot.").small().color(MUTED));
-    provenance_legend(ui);
+    egui::CollapsingHeader::new("What do the coloured tags mean?").id_salt("provenance_legend_controls").default_open(workspace.choices.guidance == Guidance::Learn).show(ui, provenance_legend);
     ui.checkbox(&mut workspace.choices.favorite_only, "Favorites only");
     let query = research.query.trim().to_lowercase();
     let mut pending = None;
@@ -1027,24 +1027,26 @@ pub fn panel(
     let mut pending = None;
     let before_choices = workspace.choices.clone();
     let panel_height = (ctx.content_rect().height() - 370.0).clamp(160.0, 380.0);
-    egui::Window::new("Control Panel & Research")
-        .open(&mut open)
-        .frame(egui::Frame::window(&ctx.style()).fill(egui::Color32::from_rgb(13, 17, 25)))
+    super::brand::window(ctx, egui::Window::new("Control Panel & Research")
+        .frame(egui::Frame::window(&ctx.style()).fill(egui::Color32::from_rgb(15, 17, 22)))
         .default_pos([310.0, 75.0])
         .default_width(650.0)
         .max_height(panel_height + 70.0)
-        .show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                for (tab, name) in [
-                    (0, "Controls"),
-                    (1, "Models"),
-                    (2, "Data"),
-                    (3, "Plots & Export"),
-                    (4, "Experiments"),
-                ] {
-                    ui.selectable_value(&mut research.tab, tab, name);
+        , "Control Panel & Research", &mut open, |ui| {
+            const TABS: [(usize, &str, &str); 5] = [
+                (0, "Controls", "Search and edit this object's typed parameters. Units switch per row; every edit is undoable and derived values stay locked to their inputs."),
+                (1, "Models", "Which physics model computes each value, the gravity solver in use, and fixed validation runs against analytic and JPL references."),
+                (2, "Data", "The datasets and papers behind this object's values, and whether each value is measured, derived, modelled or procedural."),
+                (3, "Plots & Export", "Record chosen quantities while time runs, plot them live, then export CSV and a reproducibility bundle."),
+                (4, "Experiments", "Freeze a starting state, change one input, run copies in the background and compare. Your live universe is not touched."),
+            ];
+            super::brand::tabs(ui, "research_tabs", &mut research.tab, &TABS, 14.0);
+            ui.add_space(8.0);
+            if workspace.choices.guidance != Guidance::Research {
+                if let Some((_, _, what)) = TABS.iter().find(|t| t.0 == research.tab) {
+                    ui.label(egui::RichText::new(*what).small().color(MUTED));
                 }
-            });
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.label("Guidance:");
                 for (mode,name) in [(Guidance::Explore,"Explore"),(Guidance::Learn,"Learn"),(Guidance::Research,"Research")] {ui.selectable_value(&mut workspace.choices.guidance,mode,name);}
@@ -1056,12 +1058,15 @@ pub fn panel(
             egui::ScrollArea::vertical()
                 .id_salt(("research_scroll", research.tab))
                 .max_height(panel_height)
-                .show(ui, |ui| match research.tab {
+                .show(ui, |ui| {
+                    super::brand::settle(ui, "research_tab", research.tab);
+                    match research.tab {
                     1 => models(ui, &mut research, &sim, t, &mut ui_state),
                     2 => sources(ui, &sim, t),
                     3 => plots(ui, &mut research, &sim, t, time.elapsed_secs_f64(), &mut workspace),
                     4 => experiments(ui, &mut batch, &sim, t, &mut workspace),
                     _ => pending = control(ui, &mut research, &sim, t, &mut workspace),
+                    }
                 });
             if let Some(status) = &research.status {
                 ui.separator();
