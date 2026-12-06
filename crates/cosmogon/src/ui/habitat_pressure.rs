@@ -65,14 +65,13 @@ impl View {
         source: &str,
         paired: bool,
     ) {
-        ui.label(
-            egui::RichText::new(if paired {
+        super::heading(
+            ui,
+            if paired {
                 "Recorded model pressure · A, run-000 (one branch, not a paired effect)"
             } else {
                 "Recorded model pressure · A, independent of the live world"
-            })
-            .strong()
-            .color(ACCENT),
+            },
         );
         *selected = (*selected).min(r.rows.len() - 1);
         ui.horizontal_wrapped(|ui| {
@@ -261,7 +260,7 @@ fn components(ui: &mut egui::Ui, state: &State, id: &str) {
         .spacing([12.0, 5.0])
         .show(ui, |ui| {
             for label in ["Gas", "Mass kg", "Moles", "Mole fraction", "Pressure Pa"] {
-                ui.strong(label);
+                ui.label(egui::RichText::new(label).color(MUTED));
             }
             ui.end_row();
             for c in &state.components {
@@ -284,8 +283,8 @@ fn accounting(ui: &mut egui::Ui, change: &Change, id: &str) {
         .striped(true)
         .spacing([14.0, 3.0])
         .show(ui, |ui| {
-            ui.strong("Term");
-            ui.strong("Signed change Pa");
+            ui.label(egui::RichText::new("Term").color(MUTED));
+            ui.label(egui::RichText::new("Signed change Pa").color(MUTED));
             ui.end_row();
             for t in &change.terms {
                 ui.label(t.label).on_hover_text(t.formula);
