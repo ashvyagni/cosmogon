@@ -179,40 +179,70 @@ fn body(ui: &mut egui::Ui, topic: usize, b: &Bindings, level: Guidance, out: &mu
 }
 
 pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, bindings: Res<Bindings>) -> Result {
-    if !ui_state.guide_open || ui_state.hidden || ui_state.photo_mode {
+    if ui_state.hidden || ui_state.photo_mode {
         return Ok(());
     }
     let ctx = contexts.ctx_mut()?;
+    // Arrives like a workspace: fades and rises into place; drawn inert while it leaves.
+    let k = brand::presence(ctx, "guide", ui_state.guide_open, 0.2);
+    if k <= 0.0 {
+        return Ok(());
+    }
+    let live = ui_state.guide_open;
     let level = ui_state.profile.as_ref().map(|p| p.level).unwrap_or_default();
-    let mut open = true;
+    let mut open = live;
     let mut go = None;
     let screen = ctx.content_rect();
-    let h = (screen.height() - 220.0).clamp(320.0, 600.0);
+    // Between the top bar and the tool dock, so the dock never sits on the Guide's edge.
+    let top = 74.0;
+    let h = (screen.height() - top - 190.0).clamp(320.0, 600.0);
+    let shadow = ctx.style().visuals.window_shadow;
     egui::Window::new("guide").collapsible(false)
         .title_bar(false)
-        .anchor(egui::Align2::CENTER_CENTER, [0.0, -10.0])
+        .fade_in(false)
+        .fade_out(false)
+        .anchor(egui::Align2::CENTER_TOP, [0.0, top + 12.0 * (1.0 - k)])
         .fixed_size([840.0, h])
-        .frame(egui::Frame::new().fill(GRAPHITE).stroke(egui::Stroke::new(1.0_f32, LINE)).corner_radius(4).inner_margin(0))
+        .frame(egui::Frame::new().fill(GRAPHITE.gamma_multiply(k)).stroke(egui::Stroke::new(1.0_f32, LINE.gamma_multiply(k))).corner_radius(10).inner_margin(0)
+            .shadow(egui::epaint::Shadow { color: shadow.color.gamma_multiply(k), ..shadow }))
         .show(ctx, |ui| {
+            ui.set_opacity(k);
+            if !live {
+                ui.disable();
+            }
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                egui::Frame::new().fill(brand::VOID.gamma_multiply(0.6)).inner_margin(egui::Margin::symmetric(18, 22)).show(ui, |ui| {
+                egui::Frame::new().fill(brand::VOID.gamma_multiply(0.6)).corner_radius(egui::CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }).inner_margin(egui::Margin::symmetric(18, 22)).show(ui, |ui| {
                     ui.set_width(210.0);
                     ui.set_min_height(h - 44.0);
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     ui.label(brand::caption("guide", EMBER));
                     ui.add_space(12.0);
+                    let origin = ui.cursor().min;
+                    let mut active = None;
                     for (i, t) in TOPICS.iter().enumerate() {
                         let on = ui_state.guide_topic == i;
-                        let r = ui.add(egui::Label::new(egui::RichText::new(format!("{:02}  {}", i + 1, t.title)).size(13.0).color(if on { INK } else { INK_DIM })).sense(egui::Sense::click()));
+                        let row = ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            ui.label(egui::RichText::new(format!("{:02}", i + 1)).font(brand::mono(11.0)).color(if on { EMBER } else { INK_DIM }));
+                            ui.label(egui::RichText::new(t.title).size(13.0).color(if on { INK } else { INK_DIM })).rect
+                        });
                         if on {
-                            ui.painter().line_segment([r.rect.left_bottom() + egui::vec2(28.0, 2.0), r.rect.right_bottom() + egui::vec2(0.0, 2.0)], egui::Stroke::new(1.5_f32, EMBER));
+                            active = Some(row.inner);
                         }
-                        if r.clicked() {
+                        if row.response.interact(egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             ui_state.guide_topic = i;
                         }
                         ui.add_space(6.0);
+                    }
+                    // The underline glides between topics, like the workspace tabs.
+                    if let Some(r) = active {
+                        let ctx = ui.ctx().clone();
+                        let x0 = ctx.animate_value_with_time(egui::Id::new("guide_nav_u0"), r.left() - origin.x, 0.18);
+                        let x1 = ctx.animate_value_with_time(egui::Id::new("guide_nav_u1"), r.right() - origin.x, 0.18);
+                        let y = ctx.animate_value_with_time(egui::Id::new("guide_nav_uy"), r.bottom() - origin.y, 0.18) + 2.0;
+                        ui.painter().line_segment([origin + egui::vec2(x0, y), origin + egui::vec2(x1, y)], egui::Stroke::new(1.5_f32, EMBER));
                     }
                     });
                 });
@@ -225,7 +255,7 @@ pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, bindings
                     ui.horizontal(|ui| {
                         ui.label(egui::RichText::new(t.title).size(24.0).color(INK));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(egui::Label::new(egui::RichText::new(super::icon::X).size(16.0).color(INK_DIM)).sense(egui::Sense::click())).on_hover_text("Close the guide (Esc)").clicked() {
+                            if brand::close_button(ui).clicked() {
                                 open = false;
                             }
                         });
@@ -255,6 +285,8 @@ pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, bindings
             Open::Physics => ui_state.physics_open = true,
         }
     }
-    ui_state.guide_open = open;
+    if live {
+        ui_state.guide_open = open;
+    }
     Ok(())
 }
