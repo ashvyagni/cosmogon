@@ -123,7 +123,7 @@ fn chart(ui: &mut egui::Ui, b: &Bundle, day: &mut usize, k: usize) {
         return;
     }
     let p = ui.painter_at(rect);
-    p.rect_filled(plot, 4.0, egui::Color32::from_rgb(11, 12, 16));
+    p.rect_filled(plot, 4.0, super::brand::GRAPHITE);
     let y = |v: f64| plot.bottom() - plot.height() * (v / max) as f32;
     for n in 0..=3 {
         let v = max * n as f64 / 3.0;
@@ -131,7 +131,7 @@ fn chart(ui: &mut egui::Ui, b: &Bundle, day: &mut usize, k: usize) {
             egui::pos2(plot.left() - 4.0, y(v)),
             egui::Align2::RIGHT_CENTER,
             format!("{v:.2e}"),
-            egui::FontId::proportional(10.0),
+            super::brand::mono(10.0),
             MUTED,
         );
     }
@@ -180,7 +180,7 @@ fn chart(ui: &mut egui::Ui, b: &Bundle, day: &mut usize, k: usize) {
     let x = plot.left() + plot.width() * (*day).min(30) as f32 / 30.0;
     p.line_segment(
         [egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())],
-        egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+        egui::Stroke::new(1.0_f32, super::brand::INK),
     );
 }
 pub fn panel(
@@ -190,7 +190,7 @@ pub fn panel(
     world: &Universe,
     habitat: Option<u64>,
 ) {
-    ui.strong("Finite crop supplies · maintained-input feasibility");
+    super::heading(ui, "Finite crop supplies · maintained-input feasibility");
     ui.label(
         egui::RichText::new("Daily forecast support · no installed crop or habitat stock transfer")
             .small()
@@ -335,7 +335,7 @@ pub fn panel(
                     .striped(true)
                     .show(ui, |ui| {
                         for s in ["Resource", "Required", "Budget margin", "Support"] {
-                            ui.strong(s);
+                            ui.label(super::brand::caption(s, MUTED));
                         }
                         ui.end_row();
                         for k in 0..4 {
