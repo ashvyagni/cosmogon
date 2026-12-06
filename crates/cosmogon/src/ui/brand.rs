@@ -260,11 +260,20 @@ pub fn dialog_header(ui: &mut egui::Ui, caption_text: &str, title: &str) -> bool
     close
 }
 
-/// A key cap, e.g. "⌘K" or "Esc", for shortcut hints.
+/// A key cap, e.g. "⌘K" or "Esc", for shortcut hints. Fixed height, so it never stretches
+/// to the row it sits in.
 pub fn keycap(ui: &mut egui::Ui, key: &str) -> egui::Response {
-    egui::Frame::new().fill(GRAPHITE_UP).stroke(Stroke::new(1.0_f32, LINE)).corner_radius(4).inner_margin(egui::Margin::symmetric(5, 1)).show(ui, |ui| {
-        ui.label(egui::RichText::new(key).font(mono(10.5)).color(INK_DIM));
-    }).response
+    let g = ui.painter().layout_no_wrap(key.to_string(), mono(10.5), INK_DIM);
+    let (rect, r) = ui.allocate_exact_size(Vec2::new(g.size().x + 10.0, 18.0), egui::Sense::hover());
+    let p = ui.painter();
+    p.rect(rect, 4.0, GRAPHITE_UP, Stroke::new(1.0_f32, LINE), egui::StrokeKind::Inside);
+    p.galley(rect.center() - g.size() * 0.5, g, INK_DIM);
+    r
+}
+
+/// The one filled button in a view: ember with dark ink, for its primary action.
+pub fn primary_button(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    ui.add(egui::Button::new(egui::RichText::new(text).strong().color(Color32::from_rgb(20, 14, 4))).fill(EMBER).min_size(Vec2::new(120.0, 30.0)))
 }
 
 /// A menu row in the HOME family, compact: mono index, label, one plain line on what it does.
