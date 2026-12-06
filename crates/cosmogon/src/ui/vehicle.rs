@@ -233,11 +233,15 @@ pub fn panel(
     let max_height = (ctx.available_rect().height() - 210.).max(240.);
     let form = &mut *form;
     super::brand::window(ctx, egui::Window::new("Supply vehicles").default_pos([345.,82.]).default_width(600.).default_height(570.).max_height(max_height), "Supply vehicles", &mut open, |ui| {
-        if form.pane < 4 {ui.label("Finite propellant and cargo · authored free-space propulsion bench");}
-        if form.pane == 9 {ui.label("Piecewise cargo-removal mass epochs · no world delivery");}
-        ui.horizontal_wrapped(|ui|{for (i,label) in ["Design","Burn plan","Results","Models & files","World flight","Recorded flight","Flight models & files","Approach","Footprint & loads","Cargo epochs"].iter().enumerate(){ui.selectable_value(&mut form.pane,i,*label);}});
+        {let tabs:Vec<(usize,&str,&str)>=["Design","Burn plan","Results","Models & files","World flight","Recorded flight","Flight models & files","Approach","Footprint & loads","Cargo epochs"].iter().enumerate().map(|(i,l)|(i,*l,"")).collect();
+        super::brand::tabs(ui,"vehicle_tabs",&mut form.pane,&tabs,13.0);}
+        ui.add_space(4.0);
+        if form.pane < 4 {ui.label(egui::RichText::new("Finite propellant and cargo · authored free-space propulsion bench").small().color(MUTED));}
+        if form.pane == 9 {ui.label(egui::RichText::new("Piecewise cargo-removal mass epochs · no world delivery").small().color(MUTED));}
+        ui.add_space(4.0);
         let busy=form.pending();
         egui::ScrollArea::vertical().id_salt("vehicle-design-scroll").show(ui,|ui| {
+            super::brand::settle(ui,"vehicle_tab",form.pane);
             match form.pane {
                 0=>design(ui,form),1=>burns(ui,form),2=>results(ui,form),3=>files(ui,form,busy),9=>super::vehicle_cargo::draw(ui,&mut form.cargo,busy),pane=>form.flight.draw(ui,&mut sim,&form.draft,pane,time.elapsed_secs_f64()),
             }
@@ -254,7 +258,12 @@ pub fn panel(
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
     ui.horizontal(|ui| {
-        ui.label(label);
+        // A fixed label column keeps every value in one aligned column.
+        let w = 290.0_f32.min(ui.available_width() * 0.6);
+        ui.allocate_ui_with_layout(egui::vec2(w, ui.spacing().interact_size.y), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(w);
+            ui.label(egui::RichText::new(label).color(MUTED));
+        });
         ui.add(
             egui::DragValue::new(value)
                 .range(range)
@@ -264,7 +273,8 @@ fn number(ui: &mut egui::Ui, label: &str, value: &mut f64, range: std::ops::Rang
     });
 }
 fn design(ui: &mut egui::Ui, form: &mut VehicleUi) {
-    ui.label("Every design value is an explicit engineering assumption.");
+    super::heading(ui, "Vehicle design");
+    ui.label(egui::RichText::new("Every design value is an explicit engineering assumption.").small().color(MUTED));
     let d = &mut form.draft.definition;
     ui.text_edit_singleline(&mut d.name);
     number(
@@ -303,7 +313,7 @@ fn design(ui: &mut egui::Ui, form: &mut VehicleUi) {
         &mut d.effective_isp_s,
         0.1..=1e5,
     );
-    ui.strong("Retained consumable cargo · distinct from propellant");
+    super::heading(ui, "Retained consumable cargo · distinct from propellant");
     number(
         ui,
         "Reserve oxygen (kg)",
@@ -335,7 +345,7 @@ fn design(ui: &mut egui::Ui, form: &mut VehicleUi) {
             d.exhaust_velocity_m_s()
         ));
     }
-    ui.label("Capacity changes do not silently truncate stocks. Correct invalid held masses before running.");
+    ui.label(egui::RichText::new("Capacity changes do not silently truncate stocks. Correct invalid held masses before running.").small().color(MUTED));
 }
 fn burns(ui: &mut egui::Ui, form: &mut VehicleUi) {
     ui.label("Commands act on one finite held propellant inventory. Direction is an authored bench axis; no gravity or attitude dynamics.");
