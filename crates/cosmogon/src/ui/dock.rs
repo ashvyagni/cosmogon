@@ -27,7 +27,7 @@ fn tool_button(ui: &mut egui::Ui, glyph: &str, label: &str, tip: &str, on: bool)
         p.rect_filled(rect, 10.0, egui::Color32::from_rgb(58, 45, 22));
         p.rect_stroke(rect, 10.0, egui::Stroke::new(1.0_f32, ACCENT_DIM), egui::StrokeKind::Inside);
     } else if hover {
-        p.rect_filled(rect, 10.0, egui::Color32::from_rgb(26, 33, 50));
+        p.rect_filled(rect, 10.0, egui::Color32::from_rgb(24, 27, 34));
     }
     let color = if on { ACCENT } else if hover { TEXT } else { MUTED.gamma_multiply(1.3) };
     p.text(rect.center() - egui::vec2(0.0, 7.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(21.0), color);
@@ -52,7 +52,7 @@ pub fn tool_dock(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut 
         Tool::Throw(t) => Some(t.preset),
         _ => None,
     };
-    let frame = egui::Frame::new().fill(egui::Color32::from_rgba_unmultiplied(11, 14, 24, 238)).corner_radius(14).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(36, 44, 62))).inner_margin(6).shadow(egui::epaint::Shadow { offset: [0, 6], blur: 22, spread: 0, color: egui::Color32::from_black_alpha(150) });
+    let frame = egui::Frame::new().fill(egui::Color32::from_rgba_unmultiplied(14, 16, 20, 238)).corner_radius(14).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 47, 56))).inner_margin(6).shadow(egui::epaint::Shadow { offset: [0, 6], blur: 22, spread: 0, color: egui::Color32::from_black_alpha(150) });
 
     egui::Area::new(egui::Id::new("tool_shelf")).anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -176.0)).order(egui::Order::Foreground).show(ctx, |ui| {
         ui.vertical_centered(|ui| {
@@ -76,7 +76,7 @@ pub fn tool_dock(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut 
                                         if on {
                                             p.rect_filled(rect, 8.0, egui::Color32::from_rgb(58, 45, 22));
                                         } else if resp.hovered() {
-                                            p.rect_filled(rect, 8.0, egui::Color32::from_rgb(26, 33, 50));
+                                            p.rect_filled(rect, 8.0, egui::Color32::from_rgb(24, 27, 34));
                                         }
                                         let c = rect.center() - egui::vec2(0.0, 8.0);
                                         let col = egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
