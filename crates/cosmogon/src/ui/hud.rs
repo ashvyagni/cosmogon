@@ -250,9 +250,16 @@ pub fn top_bar(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut si
                 }
                 let cluster_w = ui.min_rect().width();
                 ui.ctx().data_mut(|d| d.insert_temp(cluster_id, cluster_w));
+                // Status floats under the bar: inside the right cluster it ran over the search box.
                 if let Some((m, at)) = sim.status.clone() {
                     if now - at < 5.0 {
-                        ui.label(egui::RichText::new(m).color(ACCENT).size(12.0));
+                        let k = ((5.0 - (now - at)) / 0.3).clamp(0.0, 1.0) as f32;
+                        egui::Area::new(egui::Id::new("top_bar_status")).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 70.0)).interactable(false).show(ui.ctx(), |ui| {
+                            ui.set_opacity(k);
+                            super::brand::island(egui::Margin::ZERO, egui::Margin::symmetric(12, 6)).show(ui, |ui| {
+                                ui.label(egui::RichText::new(m).color(ACCENT).size(12.0));
+                            });
+                        });
                     }
                 }
             });
@@ -355,7 +362,7 @@ pub fn toasts(mut contexts: EguiContexts, mut sim: ResMut<Sim>, mut rig: ResMut<
     if settings.notifications.do_not_disturb || ui_state.photo_mode { return Ok(()); }
     let toasts = sim.toasts.clone();
     let mut go = None;
-    egui::Area::new(egui::Id::new("toasts")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0)).interactable(true).show(ctx, |ui| {
+    egui::Area::new(egui::Id::new("toasts")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 78.0)).interactable(true).show(ctx, |ui| {
         use super::brand::{GLASS, INK_DIM, LINE};
         for t in toasts.iter() {
             let age = (now - t.born) as f32;
