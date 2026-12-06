@@ -123,7 +123,7 @@ fn chart(ui: &mut egui::Ui, b: &Bundle, day: &mut usize, k: usize) {
         return;
     }
     let p = ui.painter_at(rect);
-    p.rect_filled(plot, 4.0, egui::Color32::from_rgb(11, 15, 24));
+    p.rect_filled(plot, 4.0, egui::Color32::from_rgb(11, 12, 16));
     let y = |v: f64| plot.bottom() - plot.height() * (v / max) as f32;
     for n in 0..=3 {
         let v = max * n as f64 / 3.0;
