@@ -653,10 +653,8 @@ pub fn panel(
         return;
     }
     if study.sweep_manifest.as_ref().is_some_and(|m|m["factorial_analysis"].is_object()) {ui.colored_label(ACCENT,"Both settings change between these corners; use Paired results to isolate effects.");}
-    ui.label(
-        egui::RichText::new("Actual exported observations · independent of the live world")
-            .color(ACCENT),
-    );
+    super::heading(ui, "Actual exported observations");
+    ui.label(egui::RichText::new("Independent of the live world").small().color(MUTED));
     if let Some(r) = &study.recording {
         ui.label(format!(
             "A: {} · world [{},{}] · {} stored observations",
@@ -826,10 +824,10 @@ pub fn panel(
             },
         );
     } else {
-        ui.label("Open a protected habitat-study folder from CLI habitat or the native snapshot export. A snapshot contains one observation; a trajectory contains multiple requested world times.");
+        ui.label(egui::RichText::new("Open a protected habitat-study folder from CLI habitat or the native snapshot export. A snapshot contains one observation; a trajectory contains multiple requested world times.").color(MUTED));
     }
     ui.separator();
-    ui.label("Study folder");
+    ui.label(egui::RichText::new("Study folder").color(MUTED));
     ui.text_edit_singleline(&mut study.path);
     if ui
         .add_enabled(
@@ -840,7 +838,7 @@ pub fn panel(
     {
         study.start(study.path.clone(), None);
     }
-    ui.label("Comparison study folder (B)");
+    ui.label(egui::RichText::new("Comparison study folder (B)").color(MUTED));
     ui.text_edit_singleline(&mut study.comparison_path);
     ui.horizontal(|ui| {
         if ui
