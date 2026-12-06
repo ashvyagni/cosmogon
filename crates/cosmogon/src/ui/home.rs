@@ -205,7 +205,7 @@ fn home_row(ui: &mut egui::Ui, index: usize, label: &str, desc: &str, selected: 
     let title = p.layout_no_wrap(label.to_uppercase(), egui::FontId::proportional(18.0), if selected { brand::EMBER } else { brand::INK.gamma_multiply(dim) });
     let title_w = title.size().x;
     p.galley(egui::pos2(x, rect.top() + 4.0), title, brand::INK);
-    p.text(egui::pos2(x, rect.top() + 30.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(12.0), brand::INK_DIM.gamma_multiply(dim * (0.75 + 0.25 * hot)));
+    p.text(egui::pos2(x, rect.top() + 30.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(12.0), brand::INK_DIM.gamma_multiply(if enabled { 0.75 + 0.25 * hot } else { 0.7 }));
     if hot > 0.01 {
         let y = rect.top() + 26.0;
         p.line_segment([egui::pos2(x, y), egui::pos2(x + title_w * hot, y)], egui::Stroke::new(1.5_f32, brand::EMBER));
@@ -261,7 +261,8 @@ pub fn main_menu(
         // Solid behind the text column, then a long fade so the dye still reads as one field.
         let hold = r.left() + r.width() * 0.36;
         let edge = r.left() + r.width() * 0.62;
-        let dark = brand::VOID.gamma_multiply(0.86);
+        // Bright dye shows through far more than the alpha suggests, so the scrim is dense.
+        let dark = brand::VOID.gamma_multiply(0.94);
         for (x, c) in [(r.left(), dark), (hold, dark), (edge, egui::Color32::TRANSPARENT)] {
             mesh.colored_vertex(egui::pos2(x, r.top()), c);
             mesh.colored_vertex(egui::pos2(x, r.bottom()), c);
@@ -745,7 +746,7 @@ pub fn settings_ui(ui: &mut egui::Ui, settings: &mut UserSettings) {
     ui.add_space(8.0);
     egui::Grid::new("settings").num_columns(2).spacing([14.0, 9.0]).show(ui, |ui| {
         ui.label("Sound");
-        ui.add(egui::Slider::new(&mut settings.sound_volume, 0.0..=1.0).show_value(false).text("volume"));
+        ui.add(egui::Slider::new(&mut settings.sound_volume, 0.0..=1.0).show_value(false));
         ui.end_row();
         ui.label("Graphics");
         ui.horizontal(|ui| {
