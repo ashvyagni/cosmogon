@@ -89,7 +89,7 @@ impl View {
     }
     // True means a new range was requested; the shared report is recomputed once.
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, count: usize, busy: bool) -> bool {
-        ui.strong("Recorded cabin balances · actual retained endpoints");
+        super::heading(ui, "Recorded cabin balances · actual retained endpoints");
         ui.add(
             egui::Label::new(
                 egui::RichText::new(format!("Loaded source: {source}"))
@@ -330,7 +330,7 @@ fn quantities(ui: &mut egui::Ui, rows: &[cosmogon_sim::habitat_balance::Quantity
                 .striped(true)
                 .show(ui, |ui| {
                     for t in ["Store / counter", "Before", "After", "Change"] {
-                        ui.strong(t);
+                        ui.label(super::brand::caption(t, MUTED));
                     }
                     ui.end_row();
                     for q in rows {
