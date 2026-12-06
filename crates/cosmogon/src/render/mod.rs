@@ -677,7 +677,7 @@ fn sun_intensity(flux_rel_earth: f64) -> f32 {
     (flux_rel_earth.max(1e-6).powf(0.28) as f32 * 1.6).clamp(0.15, 5.0)
 }
 
-/// Up to four bodies that can cast shadows on body `i` (its parent, siblings and moons),
+/// Up to four bodies that can cast shadows on body `i` (its parent, siblings and moons; the parent always),
 /// as offsets / radius relative to it, preferring the ones looking biggest towards the star.
 fn occluders(sys: &cosmogon_sim::astro::StarSystem, i: usize, t: f64, to_star: DVec3) -> [Vec4; 4] {
     let body = &sys.bodies[i];
@@ -691,7 +691,10 @@ fn occluders(sys: &cosmogon_sim::astro::StarSystem, i: usize, t: f64, to_star: D
         .filter_map(|(j, o)| {
             let off = to_render(sys.body_position(j, t)) - center;
             let along = off.dot(l);
-            (along > 0.0).then(|| (o.radius / along.max(1.0), (off / body.radius).as_vec3().extend((o.radius / body.radius) as f32)))
+            // A moon's parent stays in (first) even on the night side: it casts no shadow
+            // there, but its sunlit face lights the moon (planetshine).
+            let parent = body.parent == Some(j as u32);
+            (along > 0.0 || parent).then(|| (if parent { f64::INFINITY } else { o.radius / along.max(1.0) }, (off / body.radius).as_vec3().extend((o.radius / body.radius) as f32)))
         })
         .collect();
     cands.sort_by(|a, b| b.0.total_cmp(&a.0));

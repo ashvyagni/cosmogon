@@ -33,7 +33,7 @@ struct PlanetUniform {
     orient: vec4<f32>,
     // x: molten glow 0..1, y: melt temperature (K), z: giant storm activity 0..1
     heat: vec4<f32>,
-    // Shadow-casting moons: xyz offset / R, w: radius / R (0 = unused)
+    // Shadow-casting moons (and a moon's parent, which also lights it): xyz offset / R, w: radius / R (0 = unused)
     occluders: array<vec4<f32>, 4>,
 };
 
@@ -232,6 +232,23 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // capped: otherwise bright ice in polar night (Mars's north cap in winter) glows as a
     // grey disc against dark rock, though nothing lights it.
     var color = base * (ground_light + twilight) + min(base, vec3<f32>(0.12)) * 0.02;
+
+    // Planetshine: the parent's sunlit face lights a moon's night side (Saturnshine on
+    // Enceladus, Jupitershine on Europa, earthshine on the Moon): lit fraction of its disc
+    // seen from here × its solid angle × Lambert.
+    // ponytail: one albedo (0.5) for every parent; pass the real one if a dark parent matters.
+    var shine = 0.0;
+    for (var i = 0; i < 4; i++) {
+        let o = planet.occluders[i];
+        if (o.w > 0.0) {
+            let to_o = o.xyz - p;
+            let dist = length(to_o);
+            let od = to_o / dist;
+            let phase = 0.5 - 0.5 * dot(od, l);
+            shine += 0.5 * phase * (o.w / dist) * (o.w / dist) * max(dot(n, od), 0.0);
+        }
+    }
+    color += base * shine;
 
     // Oceans: a pinpoint sun glint, a broad glitter path, and the sky in the Fresnel rim.
     let h = normalize(l + v);
