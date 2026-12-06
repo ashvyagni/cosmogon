@@ -25,15 +25,12 @@ pub fn controls(ui: &mut egui::Ui, equipment: &mut Option<breach::Config>, expan
 }
 pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
     let inward_ok = h.config.breach.as_ref().is_some_and(|c| c.allow_inward_flow);
-    ui.strong(if inward_ok {
+    super::heading(ui, if inward_ok {
         "Cabin gas ↔ outside receiver"
     } else {
         "Cabin gas → outside receiver"
     });
-    ui.colored_label(
-        ACCENT,
-        "Open-orifice model · geometry and receiver are assumptions",
-    );
+    ui.label(egui::RichText::new("Open-orifice model · geometry and receiver are assumptions").small().color(MUTED));
     if !h.uses_breach() {
         ui.label("Breach flow is disabled; existing finite cabin stores remain sealed in this model. Enable it in Settings to study an open hole and, optionally, inward replenishment.");
         return;
