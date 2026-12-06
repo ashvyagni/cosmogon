@@ -20,6 +20,40 @@ impl Plugin for CapturePlugin {
             .init_resource::<CaptureOutcome>()
             .add_systems(Update, capture.after(crate::state::Frame::Camera).run_if(in_state(AppState::Observing).or(in_state(AppState::MainMenu))))
             .add_systems(Update, take_photo.after(crate::state::Frame::Camera).run_if(in_state(AppState::Observing)));
+        // Scripted runs (`--quit`) must not take focus from whatever the person is doing. winit
+        // activates the app at launch, so note who is in front now and hand focus straight back.
+        #[cfg(target_os = "macos")]
+        if app.world().get_resource::<Args>().is_some_and(|a| a.quit_after_capture) {
+            if let Some(front) = objc2_app_kit::NSWorkspace::sharedWorkspace().frontmostApplication() {
+                app.insert_resource(ReturnFocus { pid: front.processIdentifier(), frames: 600 }).add_systems(First, return_focus);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[derive(Resource)]
+struct ReturnFocus {
+    pid: i32,
+    frames: u32,
+}
+
+/// Watches the first frames (the window can appear a few frames in) and yields activation back.
+#[cfg(target_os = "macos")]
+fn return_focus(_main_thread: bevy::ecs::system::NonSendMarker, mut focus: ResMut<ReturnFocus>) {
+    use objc2_app_kit::{NSApplication, NSApplicationActivationOptions, NSRunningApplication};
+    if focus.frames == 0 {
+        return;
+    }
+    focus.frames -= 1;
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
+    if !app.isActive() {
+        return;
+    }
+    if let Some(prev) = NSRunningApplication::runningApplicationWithProcessIdentifier(focus.pid) {
+        app.yieldActivationToApplication(&prev);
+        prev.activateWithOptions(NSApplicationActivationOptions::empty());
     }
 }
 

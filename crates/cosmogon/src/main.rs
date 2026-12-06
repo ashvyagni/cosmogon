@@ -176,6 +176,8 @@ fn main() -> bevy::app::AppExit {
                         title: "Cosmogon".into(),
                         resolution: WindowResolution::new(1600, 960),
                         present_mode: PresentMode::AutoVsync,
+                        // Scripted captures open behind the person's current window.
+                        focused: !args.quit_after_capture,
                         ..default()
                     }),
                     ..default()
