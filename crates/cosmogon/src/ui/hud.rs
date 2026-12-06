@@ -426,30 +426,32 @@ pub fn overlays_windows(
         let fps = diagnostics.get(&FrameTimeDiagnosticsPlugin::FPS).and_then(|d| d.smoothed()).unwrap_or(0.0);
         let ms = diagnostics.get(&FrameTimeDiagnosticsPlugin::FRAME_TIME).and_then(|d| d.smoothed()).unwrap_or(0.0);
         let mut open = true;
-        super::brand::window(ctx, egui::Window::new("Developer").default_pos([20.0, 60.0]), "Developer", &mut open, |ui| {
+        super::brand::window(ctx, egui::Window::new("Developer").default_pos([344.0, 70.0]), "Developer", &mut open, |ui| {
+            // Readouts in mono so changing digits don't jitter the column.
+            let m = |v: String| egui::RichText::new(v).font(super::brand::mono(11.5)).color(super::brand::INK);
             egui::Grid::new("dbg").num_columns(2).show(ui, |ui| {
                 let u = &sim.universe;
-                super::kv(ui, "FPS", format!("{fps:.0}  ({ms:.1} ms)"));
-                super::kv(ui, "Sim CPU / frame", format!("{:.2} ms  ({} steps{})", sim.sim_ms, sim.last.steps, if sim.last.lagging { ", lagging" } else { "" }));
-                super::kv(ui, "Speed", format!("{} req · {}/s achieved", SPEEDS[sim.speed].label, format_duration(sim.effective_rate)));
-                super::kv(ui, "Entities", entities.iter().count().to_string());
-                super::kv(ui, "Texture bakes in flight", pending.iter().count().to_string());
-                super::kv(ui, "Systems / bodies", format!("{} / {}", u.systems.len(), u.systems.iter().map(|s| s.bodies.len()).sum::<usize>()));
-                super::kv(ui, "Biospheres / civs", format!("{} / {}", u.biospheres.len(), u.civs.len()));
-                super::kv(ui, "History events", u.history.events.len().to_string());
-                super::kv(ui, "Seed", u.settings.seed.to_string());
-                super::kv(ui, "Sim time (s)", format!("{:.6e}", u.time));
-                super::kv(ui, "Camera mode", if rig.free.is_some() { "Free flight" } else { "Orbit" });
-                super::kv(ui, "Clearance", super::distance(rig.clearance));
+                super::kv(ui, "FPS", m(format!("{fps:.0}  ({ms:.1} ms)")));
+                super::kv(ui, "Sim CPU / frame", m(format!("{:.2} ms  ({} steps{})", sim.sim_ms, sim.last.steps, if sim.last.lagging { ", lagging" } else { "" })));
+                super::kv(ui, "Speed", m(format!("{} req · {}/s achieved", SPEEDS[sim.speed].label, format_duration(sim.effective_rate))));
+                super::kv(ui, "Entities", m(entities.iter().count().to_string()));
+                super::kv(ui, "Texture bakes in flight", m(pending.iter().count().to_string()));
+                super::kv(ui, "Systems / bodies", m(format!("{} / {}", u.systems.len(), u.systems.iter().map(|s| s.bodies.len()).sum::<usize>())));
+                super::kv(ui, "Biospheres / civs", m(format!("{} / {}", u.biospheres.len(), u.civs.len())));
+                super::kv(ui, "History events", m(u.history.events.len().to_string()));
+                super::kv(ui, "Seed", m(u.settings.seed.to_string()));
+                super::kv(ui, "Sim time (s)", m(format!("{:.6e}", u.time)));
+                super::kv(ui, "Camera mode", m((if rig.free.is_some() { "Free flight" } else { "Orbit" }).to_string()));
+                super::kv(ui, "Clearance", m(super::distance(rig.clearance)));
                 if let Some(f) = rig.focus {
                     let center = crate::camera::target_info(&sim, f).0;
                     let star = crate::render::to_render(sim.universe.system(f.system()).star_position(sim.universe.time));
                     let up = (view.origin - center).normalize();
                     let sun = (star - center).normalize();
-                    super::kv(ui, "Sun elevation at camera", format!("{:.1}°", up.dot(sun).clamp(-1.0, 1.0).asin().to_degrees()));
+                    super::kv(ui, "Sun elevation at camera", m(format!("{:.1}°", up.dot(sun).clamp(-1.0, 1.0).asin().to_degrees())));
                 }
-                super::kv(ui, "Terrain patches", format!("{} visible, {} building", lod.visible_patches, lod.building));
-                super::kv(ui, "Floating origin", format!("({:.3e}, {:.3e}, {:.3e})", view.origin.x, view.origin.y, view.origin.z));
+                super::kv(ui, "Terrain patches", m(format!("{} visible, {} building", lod.visible_patches, lod.building)));
+                super::kv(ui, "Floating origin", m(format!("({:.3e}, {:.3e}, {:.3e})", view.origin.x, view.origin.y, view.origin.z)));
             });
         });
         ui_state.debug = open;
