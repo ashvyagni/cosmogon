@@ -22,6 +22,8 @@ Run captures with `HOME=<scratch dir>` and seeded `profiles/<id>/profile.json` t
 Evolved amber/graphite. VOID #07080B, GRAPHITE #0F1116, INK #EAE5DA, EMBER #E8B04B, EMBER_HOT #FF763A, SIGNAL #E24E3C.
 Type: Inter (proportional) + egui monospace for captions and indices. 10 px corners on islands/windows, 6 px on widgets. Underline marks the active state.
 Tab hierarchy: underline (`brand::tabs`) = a window's primary tabs, pill (`selectable_value`) = second level, combo = third.
+Many tabs: `ui/habitat.rs` `grouped_tabs` adds a caption section row above the underline tabs (Habitat, Vehicles). Windows are opaque GRAPHITE; GLASS is for islands; chart wells are VOID.
+Captures: scripted `--quit` runs open unfocused and hand focus back (`capture.rs`). On this 8 GB Mac run builds with `nice -n 15 … -j 3` and wrap app launches in `lockf -k <lock>` so only one window runs.
 Older panels' inner content still uses `ui/mod.rs` ACCENT/TEXT/MUTED (aliases of brand colours).
 
 ## Profiles
