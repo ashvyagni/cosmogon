@@ -196,7 +196,7 @@ pub fn tour_card(mut commands: Commands, mut contexts: EguiContexts, tour: Optio
                     // Progress pips.
                     for i in 0..n {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(if i == tour.step { 16.0 } else { 6.0 }, 6.0), egui::Sense::hover());
-                        ui.painter().rect_filled(r, 3.0, if i <= tour.step { ACCENT } else { egui::Color32::from_rgb(45, 52, 70) });
+                        ui.painter().rect_filled(r, 3.0, if i <= tour.step { ACCENT } else { egui::Color32::from_rgb(44, 47, 56) });
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let last = tour.step + 1 == n;
