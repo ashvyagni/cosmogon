@@ -251,7 +251,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
         super::brand::window(ctx, egui::Window::new("Launch").default_pos([330.0, 70.0]).default_width(400.0).resizable(false), "Launch", &mut open, |ui| {
             ui.label(egui::RichText::new("Throw an object at a target. The path bends under every body's gravity.").size(11.5).color(MUTED));
             egui::Grid::new("launch").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                ui.label("Projectile");
+                ui.label(egui::RichText::new("Projectile").color(MUTED));
                 let cur = PRESETS.iter().find(|p| p.id == l.preset).map(|p| p.label).unwrap_or("?");
                 egui::ComboBox::from_id_salt("proj").selected_text(cur).show_ui(ui, |ui| {
                     for p in PRESETS.iter().filter(|p| matches!(p.class, ObjectClass::Asteroid | ObjectClass::Comet | ObjectClass::Moon | ObjectClass::RockyPlanet | ObjectClass::DwarfPlanet)) {
@@ -259,7 +259,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
                     }
                 });
                 ui.end_row();
-                ui.label("Target");
+                ui.label(egui::RichText::new("Target").color(MUTED));
                 let tname = l.target.map(|t| sim.universe.body(t).name.clone()).unwrap_or_default();
                 egui::ComboBox::from_id_salt("tgt").selected_text(tname).show_ui(ui, |ui| {
                     for i in sysr.existing() {
@@ -267,22 +267,22 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
                     }
                 });
                 ui.end_row();
-                ui.label("Start distance");
+                ui.label(egui::RichText::new("Start distance").color(MUTED));
                 if let Some(v) = qty(ui, "l_dist", l.distance, Quantity::Length, 1, true, None) {
                     l.distance = v.max(1.0);
                 }
                 ui.end_row();
-                ui.label("Approach speed");
+                ui.label(egui::RichText::new("Approach speed").color(MUTED));
                 if let Some(v) = qty(ui, "l_speed", l.speed, Quantity::Speed, 1, true, None) {
                     l.speed = v.max(0.0);
                 }
                 ui.end_row();
-                ui.label("Miss distance");
+                ui.label(egui::RichText::new("Miss distance").color(MUTED));
                 if let Some(v) = qty(ui, "l_miss", l.miss, Quantity::Length, 1, true, None) {
                     l.miss = v.max(0.0);
                 }
                 ui.end_row();
-                ui.label("Comes from");
+                ui.label(egui::RichText::new("Comes from").color(MUTED));
                 ui.vertical(|ui| {
                     let mut az = l.azimuth.to_degrees();
                     let mut el = l.elevation.to_degrees();
