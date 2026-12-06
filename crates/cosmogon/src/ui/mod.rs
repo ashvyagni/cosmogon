@@ -463,7 +463,9 @@ fn apply_theme(mut contexts: EguiContexts, mut done: Local<Option<f32>>, setting
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
     v.panel_fill = PANEL;
-    v.window_fill = GLASS;
+    // Opaque: a planet shows through GLASS far more than its alpha suggests and muddies the
+    // forms and readouts windows carry. Islands keep GLASS.
+    v.window_fill = GRAPHITE;
     v.window_stroke = egui::Stroke::new(1.0_f32, LINE);
     v.window_highlight_topmost = false;
     v.window_shadow = egui::epaint::Shadow { offset: [0, 14], blur: 40, spread: 0, color: egui::Color32::from_black_alpha(150) };
