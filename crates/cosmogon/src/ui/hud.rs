@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy_egui::{egui, EguiContexts};
 use cosmogon_sim::time::{format_duration, SPEEDS};
 
-use super::{icon, UiState, ACCENT, ACCENT_DIM, CIV, LIFE, MUTED, TEXT};
+use super::{icon, UiState, ACCENT, CIV, LIFE, MUTED, TEXT};
 use crate::camera::{find_target, CameraRig};
 use crate::persistence::{list_saves, UserSettings};
 use crate::render::ViewInfo;
@@ -68,6 +68,8 @@ pub fn keyboard(mut contexts: EguiContexts, keys: Res<ButtonInput<KeyCode>>, mut
             sim.tool = crate::sim::Tool::Select;
         } else if ui.create_open {
             ui.create_open = false;
+        } else if ui.guide_open {
+            ui.guide_open = false;
         } else {
             ui.pause_menu = !ui.pause_menu;
         }
@@ -77,20 +79,44 @@ pub fn keyboard(mut contexts: EguiContexts, keys: Res<ButtonInput<KeyCode>>, mut
 
 /// A square icon button with a tooltip; `on` draws it as active.
 pub fn icon_button(ui: &mut egui::Ui, glyph: &str, tip: &str, on: bool, enabled: bool) -> egui::Response {
-    let text = egui::RichText::new(glyph).size(17.0).color(if !enabled { MUTED.gamma_multiply(0.5) } else if on { ACCENT } else { TEXT });
-    let mut b = egui::Button::new(text).min_size(egui::vec2(32.0, 30.0)).corner_radius(7);
-    b = if on { b.fill(egui::Color32::from_rgb(58, 45, 22)).stroke(egui::Stroke::new(1.0_f32, ACCENT_DIM)) } else { b.fill(egui::Color32::TRANSPARENT) };
-    ui.add_enabled(enabled, b).on_hover_text(tip)
+    use super::brand::{lerp, EMBER, GRAPHITE_UP};
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(32.0, 30.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    // Micro-motion: hover eases the glyph toward ember and lifts a pill; "on" grows an ember tick.
+    let hot = ui.ctx().animate_bool_with_time(r.id.with("hot"), enabled && r.hovered(), 0.14);
+    let lit = ui.ctx().animate_bool_with_time(r.id.with("on"), on, 0.2);
+    let press = if r.is_pointer_button_down_on() { 0.94 } else { 1.0 };
+    let p = ui.painter();
+    if hot > 0.0 || lit > 0.0 {
+        p.rect_filled(rect.shrink(1.0), 7.0, GRAPHITE_UP.gamma_multiply((hot * 0.9 + lit * 0.6).min(1.0)));
+    }
+    if lit > 0.0 {
+        let w = 12.0 * lit;
+        p.line_segment([egui::pos2(rect.center().x - w * 0.5, rect.bottom() - 2.0), egui::pos2(rect.center().x + w * 0.5, rect.bottom() - 2.0)], egui::Stroke::new(2.0_f32, EMBER));
+    }
+    let base = if !enabled { MUTED.gamma_multiply(0.5) } else { lerp(TEXT, ACCENT, lit) };
+    let color = lerp(base, EMBER, hot * 0.6 * (1.0 - lit));
+    p.text(rect.center() - egui::vec2(0.0, 1.0), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(17.0 * press), color);
+    r.on_hover_text(tip)
 }
 
-pub fn top_bar(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>, mut settings: ResMut<UserSettings>, time: Res<Time>, bindings:Res<Bindings>) -> Result {
+#[derive(Clone, Copy, PartialEq)]
+enum Workspace {
+    Explore,
+    Research,
+    Habitat,
+    Vehicles,
+    Guide,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn top_bar(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>, mut settings: ResMut<UserSettings>, time: Res<Time>, bindings:Res<Bindings>, mut research: ResMut<crate::research::Research>) -> Result {
     let ctx = contexts.ctx_mut()?;
     if ui_state.hidden {
         return Ok(());
     }
     let now = time.elapsed_secs_f64();
-    let frame = egui::Frame::new().fill(super::PANEL).inner_margin(egui::Margin::symmetric(10, 6)).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(24, 30, 44)));
-    egui::TopBottomPanel::top("top").exact_height(46.0).frame(frame).show(ctx, |ui| {
+    let frame = super::brand::island(egui::Margin { left: 8, right: 8, top: 8, bottom: 0 }, egui::Margin::symmetric(10, 6));
+    egui::TopBottomPanel::top("top").exact_height(58.0).frame(frame).show_separator_line(false).show(ctx, |ui| {
         ui.horizontal_centered(|ui| {
             if icon_button(ui, icon::LIST, "Menu (Esc)", ui_state.pause_menu, true).clicked() {
                 ui_state.pause_menu = !ui_state.pause_menu;
@@ -102,20 +128,58 @@ pub fn top_bar(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut si
                 ui.label(egui::RichText::new(badge).size(9.5).color(color).extra_letter_spacing(1.2));
             });
             let title = sim.session.title();
-            ui.label(egui::RichText::new(format!("{title}{}", if sim.dirty && !reference { "  •" } else { "" })).color(MUTED).size(12.5)).on_hover_text(if sim.dirty { "Unsaved changes (Cmd/Ctrl+S; autosave also runs)" } else { "Saved" });
+            ui.scope(|ui| {
+                ui.set_max_width(170.0);
+                ui.add(egui::Label::new(egui::RichText::new(format!("{title}{}", if sim.dirty && !reference { "  •" } else { "" })).color(MUTED).size(12.5)).truncate()).on_hover_text(format!("{title}\n{}", if sim.dirty { "Unsaved changes (Cmd/Ctrl+S; autosave also runs)" } else { "Saved" }));
+            });
             if reference && ui.add(egui::Button::new(egui::RichText::new(format!("{}  Clone to sandbox", icon::COPY)).color(ACCENT)).corner_radius(7)).on_hover_text("Copy this real-data state into your own experiment").clicked() {
                 ui_state.clone_dialog = Some("My Solar System experiment".into());
             }
 
-            // Centre: search (Enter jumps there; Cmd/Ctrl+K opens every command).
-            let avail = ui.available_width();
-            ui.add_space((avail * 0.5 - 330.0).max(8.0));
-            egui::Frame::new().fill(egui::Color32::from_rgb(16, 21, 33)).corner_radius(9).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(32, 40, 58))).inner_margin(egui::Margin::symmetric(10, 3)).show(ui, |ui| {
+            // Workspaces: one focused tool at a time; Explore closes them all.
+            ui.add_space(14.0);
+            ui.painter().line_segment([ui.cursor().left_top() + egui::vec2(0.0, 6.0), ui.cursor().left_bottom() - egui::vec2(0.0, 6.0)], egui::Stroke::new(1.0_f32, super::brand::LINE));
+            ui.add_space(14.0);
+            let mut ws = if ui_state.guide_open { Workspace::Guide } else if research.open { Workspace::Research } else if ui_state.habitat_open { Workspace::Habitat } else if ui_state.vehicle_open { Workspace::Vehicles } else { Workspace::Explore };
+            let items = [
+                (Workspace::Explore, "Explore", "Just the universe: inspector and lists, no tool windows"),
+                (Workspace::Research, "Research", "Edit parameters, see models and sources, plot, export and run experiments on the selected object"),
+                (Workspace::Habitat, "Habitat", "Design a crewed surface cabin with finite air, water, food, power and heat"),
+                (Workspace::Vehicles, "Vehicles", "Design, fly, land and unload supply spacecraft"),
+                (Workspace::Guide, "Guide", "What every part of Cosmogon does, with buttons that open it"),
+            ];
+            if super::brand::tabs(ui, "workspace", &mut ws, &items, 13.0) {
+                ui_state.guide_open = false;
+                research.open = false;
+                ui_state.habitat_open = false;
+                ui_state.vehicle_open = false;
+                match ws {
+                    Workspace::Explore => {}
+                    Workspace::Research => {
+                        if sim.selected.is_none() && rig.focus.is_none() {
+                            sim.status = Some(("Select an object first: Research works on the selection.".into(), now));
+                        }
+                        ui_state.research_requested = Some(research.tab);
+                    }
+                    Workspace::Habitat => ui_state.habitat_open = true,
+                    Workspace::Vehicles => ui_state.vehicle_open = true,
+                    Workspace::Guide => ui_state.guide_open = true,
+                }
+            }
+
+            // Search (Enter jumps there; Cmd/Ctrl+K opens every command).
+            // Size from what the right-hand icons left over last frame, so the box never runs under them.
+            let cluster_id = egui::Id::new("top_bar_right_cluster");
+            let right_w = ctx.data(|d| d.get_temp::<f32>(cluster_id)).unwrap_or(400.0);
+            let free = (ui.available_width() - right_w - 24.0).max(0.0);
+            let search_w = (free - 110.0).clamp(70.0, 190.0);
+            ui.add_space((free - search_w - 110.0).clamp(8.0, 90.0));
+            egui::Frame::new().fill(egui::Color32::from_rgb(11, 12, 16)).corner_radius(9).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 47, 56))).inner_margin(egui::Margin::symmetric(10, 3)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(icon::MAGNIFYING_GLASS).color(MUTED));
-                    let resp = ui.add(egui::TextEdit::singleline(&mut ui_state.search).hint_text("Search worlds, stars, civilizations…").frame(false).desired_width(260.0));
+                    let resp = ui.add(egui::TextEdit::singleline(&mut ui_state.search).hint_text("Search worlds, stars…").frame(false).desired_width(search_w));
                     // Shortcut hint as a key cap, not squeezed into the placeholder.
-                    egui::Frame::new().fill(egui::Color32::from_rgb(28, 35, 52)).corner_radius(5).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
+                    egui::Frame::new().fill(egui::Color32::from_rgb(24, 27, 34)).corner_radius(5).inner_margin(egui::Margin::symmetric(6, 1)).show(ui, |ui| {
                         ui.label(egui::RichText::new(if cfg!(target_os = "macos") { "⌘K" } else { "Ctrl K" }).size(11.0).color(MUTED));
                     }).response.on_hover_text("Command palette");
                     if resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -182,6 +246,8 @@ pub fn top_bar(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut si
                         sim.undo(now);
                     }
                 }
+                let cluster_w = ui.min_rect().width();
+                ui.ctx().data_mut(|d| d.insert_temp(cluster_id, cluster_w));
                 if let Some((m, at)) = sim.status.clone() {
                     if now - at < 5.0 {
                         ui.label(egui::RichText::new(m).color(ACCENT).size(12.0));
@@ -198,8 +264,8 @@ pub fn bottom_bar(mut contexts: EguiContexts, ui_state: Res<UiState>, mut sim: R
     if ui_state.hidden {
         return Ok(());
     }
-    let frame = egui::Frame::new().fill(super::PANEL).inner_margin(egui::Margin::symmetric(14, 8)).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(24, 30, 44)));
-    egui::TopBottomPanel::bottom("timeline").exact_height(62.0).frame(frame).show(ctx, |ui| {
+    let frame = super::brand::island(egui::Margin { left: 8, right: 8, top: 0, bottom: 8 }, egui::Margin::symmetric(14, 8));
+    egui::TopBottomPanel::bottom("timeline").exact_height(70.0).frame(frame).show_separator_line(false).show(ctx, |ui| {
         ui.horizontal_centered(|ui| {
             // Play / pause.
             let (glyph, tip) = if sim.paused { (icon::PLAY, "Resume (Space)") } else { (icon::PAUSE, "Pause (Space)") };
@@ -288,24 +354,41 @@ pub fn toasts(mut contexts: EguiContexts, mut sim: ResMut<Sim>, mut rig: ResMut<
     let toasts = sim.toasts.clone();
     let mut go = None;
     egui::Area::new(egui::Id::new("toasts")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0)).interactable(true).show(ctx, |ui| {
+        use super::brand::{GLASS, INK_DIM, LINE};
         for t in toasts.iter() {
             let age = (now - t.born) as f32;
-            let alpha = (1.0 - ((age - 7.5) / 1.5).clamp(0.0, 1.0)) * (age / 0.3).clamp(0.0, 1.0);
+            // Ease in over 0.25 s while dropping 10 px into place; fade out from 7.5 s.
+            let enter = 1.0 - (1.0 - (age / 0.25).clamp(0.0, 1.0)).powi(3);
+            let alpha = (1.0 - ((age - 7.5) / 1.5).clamp(0.0, 1.0)) * enter;
+            if enter < 1.0 || alpha < 1.0 {
+                ctx.request_repaint();
+            }
             ui.scope(|ui| {
                 ui.set_opacity(alpha);
-                egui::Frame::new().fill(egui::Color32::from_rgba_premultiplied(18, 16, 10, 240)).stroke(egui::Stroke::new(1.0_f32, ACCENT)).corner_radius(8).inner_margin(12).show(ui, |ui| {
-                    ui.set_width(520.0);
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(450.0);
-                            ui.label(egui::RichText::new(&t.title).strong().color(ACCENT));
-                            ui.label(egui::RichText::new(&t.detail).size(11.5).color(TEXT));
+                ui.add_space(10.0 * (1.0 - enter));
+                let r = egui::Frame::new().fill(GLASS).stroke(egui::Stroke::new(1.0_f32, LINE)).corner_radius(10).inner_margin(egui::Margin { left: 18, right: 12, top: 10, bottom: 10 })
+                    .shadow(egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: egui::Color32::from_black_alpha(110) })
+                    .show(ui, |ui| {
+                        ui.set_width(500.0);
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_width(420.0);
+                                ui.spacing_mut().item_spacing.y = 3.0;
+                                ui.label(egui::RichText::new(&t.title).size(13.5).color(TEXT));
+                                ui.label(egui::RichText::new(&t.detail).size(11.5).color(INK_DIM));
+                            });
+                            if t.target.is_some() {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.button(format!("Go  {}", icon::ARROW_RIGHT)).clicked() {
+                                        go = t.target;
+                                    }
+                                });
+                            }
                         });
-                        if t.target.is_some() && ui.button("Go").clicked() {
-                            go = t.target;
-                        }
                     });
-                });
+                // Ember spine: the toast's accent, without boxing the whole card in amber.
+                let rect = r.response.rect;
+                ui.painter().line_segment([rect.left_top() + egui::vec2(7.0, 12.0), rect.left_bottom() + egui::vec2(7.0, -12.0)], egui::Stroke::new(2.0_f32, ACCENT));
             });
             ui.add_space(6.0);
         }
@@ -341,7 +424,7 @@ pub fn overlays_windows(
         let fps = diagnostics.get(&FrameTimeDiagnosticsPlugin::FPS).and_then(|d| d.smoothed()).unwrap_or(0.0);
         let ms = diagnostics.get(&FrameTimeDiagnosticsPlugin::FRAME_TIME).and_then(|d| d.smoothed()).unwrap_or(0.0);
         let mut open = true;
-        egui::Window::new("Developer").open(&mut open).default_pos([20.0, 60.0]).show(ctx, |ui| {
+        super::brand::window(ctx, egui::Window::new("Developer").default_pos([20.0, 60.0]), "Developer", &mut open, |ui| {
             egui::Grid::new("dbg").num_columns(2).show(ui, |ui| {
                 let u = &sim.universe;
                 super::kv(ui, "FPS", format!("{fps:.0}  ({ms:.1} ms)"));
@@ -372,7 +455,7 @@ pub fn overlays_windows(
     if ui_state.help {
         let mut open = true;
         let mut customize = false;
-        egui::Window::new("Controls").open(&mut open).collapsible(false).default_pos([330.0,70.0]).default_width(560.0).max_height((ctx.available_rect().height()-190.0).max(220.0)).vscroll(true).show(ctx, |ui| {
+        super::brand::window(ctx, egui::Window::new("Controls").default_pos([330.0,70.0]).default_width(560.0).max_height((ctx.available_rect().height()-190.0).max(220.0)), "Controls", &mut open, |ui| { egui::ScrollArea::vertical().show(ui, |ui| {
             if ui.button("Customize keyboard controls").clicked(){ui_state.camera_open=true;ui_state.camera_tab=4;customize=true;}
             ui.label(egui::RichText::new("Physical keys use US position labels; printed letters may differ.").small().color(MUTED));
             egui::Grid::new("help").num_columns(2).striped(true).show(ui, |ui| {
@@ -404,92 +487,142 @@ pub fn overlays_windows(
                     ui.end_row();
                 }
             });
-        });
+        });});
         ui_state.help = open && !customize;
     }
-    if ui_state.pause_menu {
+    // Pause menu: a modal over a scrim. Drawn while its presence fades out too, inert then.
+    let k = super::brand::presence(ctx, "pause_menu", ui_state.pause_menu, 0.2);
+    if k > 0.0 {
+        use super::brand::{self, INK_DIM};
+        let live = ui_state.pause_menu;
         let mut close = false;
-        egui::Window::new("Cosmogon").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.set_width(320.0);
-            let w = egui::vec2(300.0, 30.0);
-            if ui.add(egui::Button::new("Resume").min_size(w)).clicked() {
-                close = true;
+        let reference = sim.is_reference();
+        let (_, scrim) = brand::dialog(ctx, "pause_menu", k, egui::Align2::CENTER_CENTER, egui::Vec2::ZERO, 760.0, |ui| {
+            if !live {
+                ui.disable();
             }
-            if sim.is_reference() {
-                if ui.add(egui::Button::new("Clone to sandbox…").min_size(w)).clicked() {
-                    ui_state.clone_dialog = Some("My Solar System experiment".into());
-                    close = true;
-                }
-            } else {
-                if ui.add(egui::Button::new("Save").min_size(w)).clicked() {
-                    match sim.save(now) {
-                        Ok(_) => close = true,
-                        Err(e) => sim.status = Some((format!("Save failed: {e}"), now)),
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(egui::vec2(46.0, 40.0), egui::Sense::hover());
+                brand::mark(ui.painter(), r.center(), 17.0, now as f32, 1.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 3.0;
+                    ui.label(brand::caption(if sim.paused { "paused" } else { "menu · still running" }, brand::EMBER));
+                    let dirty = if sim.dirty && !reference { "  •" } else { "" };
+                    ui.label(egui::RichText::new(format!("{}{dirty}", sim.session.title())).size(19.0).color(TEXT));
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if brand::close_button(ui).clicked() {
+                        close = true;
                     }
-                }
-                if ui.add(egui::Button::new("Save as new sandbox…").min_size(w)).clicked() {
-                    ui_state.save_as_dialog = Some(format!("{} (branch)", sim.session.title()));
-                    close = true;
-                }
-                ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut ui_state.checkpoint_label).hint_text("Checkpoint name").desired_width(190.0));
-                    if ui.button("Create checkpoint").clicked() {
-                        let label = if ui_state.checkpoint_label.trim().is_empty() { sim.universe.date_label() } else { ui_state.checkpoint_label.trim().to_string() };
-                        let u = sim.universe.clone();
-                        if let crate::sim::Session::Sandbox(m) = &mut sim.session {
-                            match crate::persistence::create_checkpoint(m, &u, &label) {
-                                Ok(()) => sim.status = Some((format!("Checkpoint “{label}” saved"), now)),
-                                Err(e) => sim.status = Some((format!("Checkpoint failed: {e}"), now)),
+                    ui.label(egui::RichText::new("to resume").size(11.0).color(INK_DIM));
+                    brand::keycap(ui, "Esc");
+                });
+            });
+            ui.add_space(12.0);
+            ui.separator();
+            ui.add_space(8.0);
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(330.0);
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let mut n = 0;
+                    let mut row = |ui: &mut egui::Ui, label: &str, desc: &str, danger: bool| {
+                        n += 1;
+                        brand::menu_row(ui, n, label, desc, danger).clicked()
+                    };
+                    if row(ui, "Resume", "Back to the universe", false) {
+                        close = true;
+                    }
+                    if reference {
+                        if row(ui, "Clone to sandbox", "Copy this real-data moment into your own experiment", false) {
+                            ui_state.clone_dialog = Some("My Solar System experiment".into());
+                            close = true;
+                        }
+                    } else {
+                        if row(ui, "Save", if sim.dirty { "Unsaved changes · Cmd/Ctrl+S" } else { "Everything is saved" }, false) {
+                            match sim.save(now) {
+                                Ok(_) => close = true,
+                                Err(e) => sim.status = Some((format!("Save failed: {e}"), now)),
                             }
                         }
-                        ui_state.checkpoint_label.clear();
+                        if row(ui, "Save as new sandbox", "Branch this state into a separate sandbox", false) {
+                            ui_state.save_as_dialog = Some(format!("{} (branch)", sim.session.title()));
+                            close = true;
+                        }
                     }
-                });
-                let checkpoints = match &sim.session {
-                    crate::sim::Session::Sandbox(m) => m.checkpoints.iter().map(|c| (c.label.clone(), c.sim_date.clone(), m.dir().join(&c.file))).collect::<Vec<_>>(),
-                    _ => Vec::new(),
-                };
-                if !checkpoints.is_empty() {
-                    ui.label(egui::RichText::new("CHECKPOINTS").size(10.5).color(ACCENT));
-                    for (label, date, path) in checkpoints.iter().rev().take(8) {
+                    if row(ui, "Open another sandbox", "Autosaves this one, then opens the library", false) {
+                        let _ = sim.autosave();
+                        ui_state.sandboxes = crate::persistence::list_sandboxes();
+                        ui_state.saves = list_saves();
+                        ui_state.menu = super::MenuScreen::Load;
+                        next.set(AppState::MainMenu);
+                        close = true;
+                    }
+                    if row(ui, "Home", "Autosaves, then returns to HOME", false) {
+                        let _ = sim.autosave();
+                        ui_state.menu = super::MenuScreen::Home;
+                        next.set(AppState::MainMenu);
+                        close = true;
+                    }
+                    if row(ui, "Quit to desktop", "Autosaves, then closes Cosmogon", true) {
+                        let _ = sim.autosave();
+                        exit.write(AppExit::Success);
+                    }
+                    if !reference {
+                        ui.add_space(14.0);
+                        ui.label(brand::caption("checkpoints", INK_DIM));
+                        ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            ui.label(egui::RichText::new(format!("{label} — {date}")).size(11.5));
-                            if ui.small_button("Restore").on_hover_text("Undoable").clicked() {
-                                match crate::persistence::load_universe_file(path) {
-                                    Ok(u) => {
-                                        sim.replace_universe(u, &format!("Restored checkpoint “{label}”"), now);
-                                        close = true;
+                            ui.add(egui::TextEdit::singleline(&mut ui_state.checkpoint_label).hint_text("Checkpoint name").desired_width(210.0));
+                            if ui.button(format!("{}  Create", icon::BOOKMARK_SIMPLE)).clicked() {
+                                let label = if ui_state.checkpoint_label.trim().is_empty() { sim.universe.date_label() } else { ui_state.checkpoint_label.trim().to_string() };
+                                let u = sim.universe.clone();
+                                if let crate::sim::Session::Sandbox(m) = &mut sim.session {
+                                    match crate::persistence::create_checkpoint(m, &u, &label) {
+                                        Ok(()) => sim.status = Some((format!("Checkpoint “{label}” saved"), now)),
+                                        Err(e) => sim.status = Some((format!("Checkpoint failed: {e}"), now)),
                                     }
-                                    Err(e) => sim.status = Some((format!("Restore failed: {e}"), now)),
                                 }
+                                ui_state.checkpoint_label.clear();
                             }
                         });
+                        let checkpoints = match &sim.session {
+                            crate::sim::Session::Sandbox(m) => m.checkpoints.iter().map(|c| (c.label.clone(), c.sim_date.clone(), m.dir().join(&c.file))).collect::<Vec<_>>(),
+                            _ => Vec::new(),
+                        };
+                        if checkpoints.is_empty() {
+                            ui.label(egui::RichText::new("None yet. A checkpoint is a named moment you can restore (undoable).").size(11.0).color(INK_DIM));
+                        }
+                        for (label, date, path) in checkpoints.iter().rev().take(8) {
+                            ui.horizontal(|ui| {
+                                ui.label(egui::RichText::new(label).size(12.0).color(TEXT));
+                                ui.label(egui::RichText::new(date).font(brand::mono(10.5)).color(INK_DIM));
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.small_button("Restore").on_hover_text("Undoable").clicked() {
+                                        match crate::persistence::load_universe_file(path) {
+                                            Ok(u) => {
+                                                sim.replace_universe(u, &format!("Restored checkpoint “{label}”"), now);
+                                                close = true;
+                                            }
+                                            Err(e) => sim.status = Some((format!("Restore failed: {e}"), now)),
+                                        }
+                                    }
+                                });
+                            });
+                        }
                     }
-                }
-            }
-            if ui.add(egui::Button::new("Open another sandbox…").min_size(w)).clicked() {
-                let _ = sim.autosave();
-                ui_state.sandboxes = crate::persistence::list_sandboxes();
-                ui_state.saves = list_saves();
-                ui_state.menu = super::MenuScreen::Load;
-                next.set(AppState::MainMenu);
-                close = true;
-            }
-            ui.separator();
-            super::home::settings_ui(ui, &mut settings);
-            ui.separator();
-            if ui.add(egui::Button::new("Home").min_size(w)).clicked() {
-                let _ = sim.autosave();
-                ui_state.menu = super::MenuScreen::Home;
-                next.set(AppState::MainMenu);
-                close = true;
-            }
-            if ui.add(egui::Button::new("Quit to desktop").min_size(w)).clicked() {
-                let _ = sim.autosave();
-                exit.write(AppExit::Success);
-            }
+                });
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(12.0);
+                ui.vertical(|ui| {
+                    egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 260.0).clamp(240.0, 520.0)).show(ui, |ui| {
+                        super::home::settings_ui(ui, &mut settings);
+                    });
+                });
+            });
         });
-        if close {
+        if live && (close || scrim) {
             settings.save();
             ui_state.pause_menu = false;
         }
