@@ -312,8 +312,12 @@ pub fn main_menu(
         });
     });
 
-    if let Some(p) = s.profile.clone() {
+    // The content sheet covers this corner (its close button lands on the avatar), so the
+    // profile fades out as the sheet slides in.
+    let sheet_k = ctx.animate_bool_with_time(egui::Id::new("home_sheet"), s.menu != MenuScreen::Home, 0.28);
+    if let Some(p) = s.profile.clone().filter(|_| sheet_k < 1.0) {
         egui::Area::new(egui::Id::new("home_profile")).anchor(egui::Align2::RIGHT_TOP, [-48.0, 44.0]).show(ctx, |ui| {
+            ui.set_opacity(1.0 - sheet_k);
             let r = ui
                 .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let r = brand::avatar(ui, &p.initial(), p.color32(), 38.0);
