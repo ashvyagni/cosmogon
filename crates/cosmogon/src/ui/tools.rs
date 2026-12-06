@@ -11,8 +11,9 @@ use cosmogon_sim::time::{format_duration, SECONDS_PER_DAY, SPEEDS};
 use cosmogon_sim::{BodyRef, Vec3d};
 
 use super::units::{edit as qty, Quantity};
-use super::{UiState, ACCENT, DANGER, MUTED, TEXT};
+use super::{UiState, DANGER, MUTED};
 use crate::camera::CameraRig;
+use crate::input::Action;
 use crate::persistence::UserSettings;
 use crate::sim::{LaunchSpec, Session, Sim, Target, Tool};
 
@@ -103,7 +104,7 @@ fn proposed(sim: &Sim, system: u32, f: &CreateForm) -> Option<(cosmogon_sim::ast
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>, mut settings: ResMut<UserSettings>, keys: Res<ButtonInput<KeyCode>>, time: Res<Time>) -> Result {
+pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>, mut settings: ResMut<UserSettings>, bindings: Res<crate::input::Bindings>, time: Res<Time>) -> Result {
     let ctx = contexts.ctx_mut()?;
     let now = time.elapsed_secs_f64();
     let system = rig.focus.map(|f| f.system()).unwrap_or(0);
@@ -114,7 +115,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
     // ── Create object ──
     if s.create_open {
         let mut open = true;
-        egui::Window::new("Create object").open(&mut open).default_pos([330.0, 70.0]).default_width(420.0).resizable(false).show(ctx, |ui| {
+        super::brand::window(ctx, egui::Window::new("Create object").default_pos([330.0, 70.0]).default_width(420.0).resizable(false), "Create object", &mut open, |ui| {
             let f = &mut s.create;
             // Category list: creatable presets, then classes that arrive in later milestones.
             egui::ComboBox::from_id_salt("preset").width(380.0).selected_text(PRESETS[f.preset].label).show_ui(ui, |ui| {
@@ -247,7 +248,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
         if l.target.is_none() {
             l.target = sysr.find_body("Earth").or_else(|| sysr.planets().next()).map(|i| BodyRef { system, body: i as u32 });
         }
-        egui::Window::new("Launch").open(&mut open).default_pos([330.0, 70.0]).default_width(400.0).resizable(false).show(ctx, |ui| {
+        super::brand::window(ctx, egui::Window::new("Launch").default_pos([330.0, 70.0]).default_width(400.0).resizable(false), "Launch", &mut open, |ui| {
             ui.label(egui::RichText::new("Throw an object at a target. The path bends under every body's gravity.").size(11.5).color(MUTED));
             egui::Grid::new("launch").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label("Projectile");
@@ -333,7 +334,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
     // ── Physics settings ──
     if s.physics_open {
         let mut open = true;
-        egui::Window::new("Physics").open(&mut open).default_pos([330.0, 90.0]).default_width(460.0).show(ctx, |ui| {
+        super::brand::window(ctx, egui::Window::new("Physics").default_pos([330.0, 90.0]).default_width(460.0), "Physics", &mut open, |ui| {
             let sysr = sim.universe.system(system);
             ui.label(egui::RichText::new(format!("{} system", sysr.name)).strong());
             match &sysr.dynamics {
@@ -390,74 +391,124 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
     }
 
     // ── Command palette ──
+    let pk = super::brand::presence(ctx, "command_palette", s.palette_open, 0.16);
     if s.palette_open {
+        use super::brand::{self, EMBER, GRAPHITE_UP, INK, INK_DIM};
+        use super::icon;
         let mut close = false;
-        egui::Window::new("command_palette").title_bar(false).anchor(egui::Align2::CENTER_TOP, [0.0, 90.0]).fixed_size([520.0, 360.0]).show(ctx, |ui| {
-            let r = ui.add(egui::TextEdit::singleline(&mut s.palette_query).hint_text("Type a command or an object name…").desired_width(500.0));
-            r.request_focus();
+        let cmd_key = |k: &str| if cfg!(target_os = "macos") { format!("⌘{k}") } else { format!("Ctrl {k}") };
+        let (_, scrim) = brand::dialog(ctx, "command_palette", pk, egui::Align2::CENTER_TOP, egui::vec2(0.0, 90.0), 560.0, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(icon::MAGNIFYING_GLASS).size(17.0).color(if s.palette_query.is_empty() { INK_DIM } else { EMBER }));
+                let r = ui.add(egui::TextEdit::singleline(&mut s.palette_query).hint_text("Type a command or an object name…").font(egui::FontId::proportional(16.0)).frame(false).desired_width(450.0));
+                r.request_focus();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    brand::keycap(ui, "Esc");
+                });
+            });
+            ui.add_space(6.0);
+            ui.separator();
             let q = s.palette_query.to_lowercase();
-            let mut items: Vec<(String, Act)> = Vec::new();
-            let mut add = |label: String, a: Act| {
+            // (group, label, key hint, action); groups stay contiguous, so a header goes where the group changes.
+            let mut items: Vec<(&str, String, String, Act)> = Vec::new();
+            let mut add = |group: &'static str, label: String, hint: String, a: Act| {
                 if q.is_empty() || label.to_lowercase().contains(&q) {
-                    items.push((label, a));
+                    items.push((group, label, hint, a));
                 }
             };
-            add("Create object…".into(), Act::Command(Cmd::OpenCreate));
-            add("Launch an asteroid / comet…".into(), Act::Command(Cmd::OpenLaunch));
-            add("Control Panel: searchable parameters and dependencies".into(), Act::Command(Cmd::OpenResearch(0)));
-            add("Research: models, assumptions and validation".into(), Act::Command(Cmd::OpenResearch(1)));
-            add("Research: scientific sources and value states".into(), Act::Command(Cmd::OpenResearch(2)));
-            add("Research: plots, CSV and experiment export".into(), Act::Command(Cmd::OpenResearch(3)));
-            add("Research: frozen experiments and parameter sweeps".into(), Act::Command(Cmd::OpenResearch(4)));
-            add("Physics settings".into(), Act::Command(Cmd::OpenPhysics));
-            add("Camera: free flight and navigation controls".into(), Act::Command(Cmd::OpenCamera(0)));
-            add("Photo: exposure, lens and colour".into(), Act::Command(Cmd::OpenCamera(1)));
-            add("Camera: saved viewpoints".into(), Act::Command(Cmd::OpenCamera(2)));
-            add("Notifications: inbox and event history".into(), Act::Command(Cmd::OpenAlerts(0)));
-            add("Sound: mix, audio modes and quiet settings".into(), Act::Command(Cmd::OpenAlerts(1)));
-            add("Notifications: category routing and thresholds".into(), Act::Command(Cmd::OpenAlerts(2)));
-            add("Habitat engineering: build, configure, inspect and export".into(), Act::Command(Cmd::OpenHabitat));
-            add("Supply vehicles · design & flight".into(), Act::Command(Cmd::OpenVehicle));
-            add("Performance: frame times and export report".into(), Act::Command(Cmd::OpenPerformance));
-            add("Mars terrain section: numeric topography and source export".into(),Act::Command(Cmd::OpenTerrainSection));
-            add("Save sandbox".into(), Act::Command(Cmd::Save));
-            add("Undo".into(), Act::Command(Cmd::Undo));
-            add("Redo".into(), Act::Command(Cmd::Redo));
-            add("Pause / resume".into(), Act::Command(Cmd::TogglePause));
-            add("Toggle orbits".into(), Act::Command(Cmd::ToggleOrbits));
-            add("Toggle labels".into(), Act::Command(Cmd::ToggleLabels));
-            add("Toggle trails".into(), Act::Command(Cmd::ToggleTrails));
-            add("Toggle predicted trajectories".into(), Act::Command(Cmd::TogglePredictions));
-            add("Toggle velocity vectors".into(), Act::Command(Cmd::ToggleVelocity));
-            add("Toggle Simple / Advanced mode".into(), Act::Command(Cmd::ToggleAdvanced));
-            add("Hide interface (Tab)".into(), Act::Command(Cmd::HideUi));
+            let none = String::new;
+            add("Open", "Create object…".into(), none(), Act::Command(Cmd::OpenCreate));
+            add("Open", "Launch an asteroid / comet…".into(), none(), Act::Command(Cmd::OpenLaunch));
+            add("Open", "Control Panel: searchable parameters and dependencies".into(), none(), Act::Command(Cmd::OpenResearch(0)));
+            add("Open", "Research: models, assumptions and validation".into(), none(), Act::Command(Cmd::OpenResearch(1)));
+            add("Open", "Research: scientific sources and value states".into(), none(), Act::Command(Cmd::OpenResearch(2)));
+            add("Open", "Research: plots, CSV and experiment export".into(), none(), Act::Command(Cmd::OpenResearch(3)));
+            add("Open", "Research: frozen experiments and parameter sweeps".into(), none(), Act::Command(Cmd::OpenResearch(4)));
+            add("Open", "Physics settings".into(), none(), Act::Command(Cmd::OpenPhysics));
+            add("Open", "Camera: free flight and navigation controls".into(), none(), Act::Command(Cmd::OpenCamera(0)));
+            add("Open", "Photo: exposure, lens and colour".into(), none(), Act::Command(Cmd::OpenCamera(1)));
+            add("Open", "Camera: saved viewpoints".into(), none(), Act::Command(Cmd::OpenCamera(2)));
+            add("Open", "Notifications: inbox and event history".into(), none(), Act::Command(Cmd::OpenAlerts(0)));
+            add("Open", "Sound: mix, audio modes and quiet settings".into(), none(), Act::Command(Cmd::OpenAlerts(1)));
+            add("Open", "Notifications: category routing and thresholds".into(), none(), Act::Command(Cmd::OpenAlerts(2)));
+            add("Open", "Habitat engineering: build, configure, inspect and export".into(), none(), Act::Command(Cmd::OpenHabitat));
+            add("Open", "Supply vehicles · design & flight".into(), none(), Act::Command(Cmd::OpenVehicle));
+            add("Open", "Performance: frame times and export report".into(), none(), Act::Command(Cmd::OpenPerformance));
+            add("Open", "Mars terrain section: numeric topography and source export".into(), none(), Act::Command(Cmd::OpenTerrainSection));
+            add("Actions", "Save sandbox".into(), cmd_key("S"), Act::Command(Cmd::Save));
             if sim.is_reference() {
-                add("Clone to sandbox".into(), Act::Command(Cmd::CloneToSandbox));
+                add("Actions", "Clone to sandbox".into(), none(), Act::Command(Cmd::CloneToSandbox));
             }
+            add("Actions", "Undo".into(), cmd_key("Z"), Act::Command(Cmd::Undo));
+            add("Actions", "Redo".into(), cmd_key("⇧Z"), Act::Command(Cmd::Redo));
+            add("Actions", "Pause / resume".into(), bindings.label(Action::Pause), Act::Command(Cmd::TogglePause));
+            add("View", "Toggle orbits".into(), none(), Act::Command(Cmd::ToggleOrbits));
+            add("View", "Toggle labels".into(), none(), Act::Command(Cmd::ToggleLabels));
+            add("View", "Toggle trails".into(), none(), Act::Command(Cmd::ToggleTrails));
+            add("View", "Toggle predicted trajectories".into(), none(), Act::Command(Cmd::TogglePredictions));
+            add("View", "Toggle velocity vectors".into(), none(), Act::Command(Cmd::ToggleVelocity));
+            add("View", "Toggle Simple / Advanced mode".into(), none(), Act::Command(Cmd::ToggleAdvanced));
+            add("View", "Hide interface".into(), bindings.label(Action::HideInterface), Act::Command(Cmd::HideUi));
             for (i, sp) in SPEEDS.iter().enumerate() {
-                add(format!("Set time: {}", sp.label), Act::Command(Cmd::Speed(i)));
+                add("Time", format!("Set time: {}", sp.label), none(), Act::Command(Cmd::Speed(i)));
             }
             for sys in &sim.universe.systems {
-                add(format!("Jump to {} (star)", sys.star.name), Act::Focus(Target::Star(sys.id)));
+                add("Go to", format!("Jump to {} (star)", sys.star.name), none(), Act::Focus(Target::Star(sys.id)));
                 for i in sys.existing() {
-                    add(format!("Jump to {}", sys.bodies[i].name), Act::Focus(Target::Body(BodyRef { system: sys.id, body: i as u32 })));
+                    add("Go to", format!("Jump to {}", sys.bodies[i].name), none(), Act::Focus(Target::Body(BodyRef { system: sys.id, body: i as u32 })));
                 }
             }
-            let n = items.len();
-            if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
+            // Only the first 80 are drawn, so the keyboard can only reach those.
+            let n = items.len().min(80);
+            let (down, up) = ui.input(|i| (i.key_pressed(egui::Key::ArrowDown), i.key_pressed(egui::Key::ArrowUp)));
+            if down {
                 s.palette_index = (s.palette_index + 1).min(n.saturating_sub(1));
             }
-            if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
+            if up {
                 s.palette_index = s.palette_index.saturating_sub(1);
             }
             s.palette_index = s.palette_index.min(n.saturating_sub(1));
             let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
-            egui::ScrollArea::vertical().max_height(300.0).show(ui, |ui| {
+            let pointer_moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
+            egui::ScrollArea::vertical().max_height(340.0).auto_shrink([false, true]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if n == 0 {
+                    ui.add_space(18.0);
+                    ui.label(egui::RichText::new(format!("Nothing matches “{}”.", s.palette_query.trim())).color(INK_DIM));
+                    ui.add_space(18.0);
+                }
                 let mut chosen = None;
-                for (k, (label, _)) in items.iter().enumerate().take(80) {
+                let mut group = "";
+                for (k, (g, label, hint, _)) in items.iter().enumerate().take(n) {
+                    if *g != group {
+                        group = g;
+                        ui.add_space(if k == 0 { 6.0 } else { 10.0 });
+                        ui.horizontal(|ui| {
+                            ui.add_space(10.0);
+                            ui.label(brand::caption(g, INK_DIM));
+                        });
+                        ui.add_space(4.0);
+                    }
+                    let (rect, r) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::click());
+                    if r.hovered() && pointer_moved {
+                        s.palette_index = k;
+                    }
                     let sel = k == s.palette_index;
-                    let r = ui.selectable_label(sel, egui::RichText::new(label).color(if sel { ACCENT } else { TEXT }));
-                    if sel {
+                    let lit = ui.ctx().animate_bool_with_time(egui::Id::new(("palette_row", k)), sel, 0.1);
+                    let p = ui.painter();
+                    if lit > 0.0 {
+                        p.rect_filled(rect, 6.0, GRAPHITE_UP.gamma_multiply(lit));
+                        p.line_segment([rect.left_top() + egui::vec2(1.0, 7.0), rect.left_bottom() + egui::vec2(1.0, -7.0)], egui::Stroke::new(2.0_f32, EMBER.gamma_multiply(lit)));
+                    }
+                    let glyph = match *g { "Open" => icon::APP_WINDOW, "Actions" => icon::LIGHTNING, "View" => icon::EYE, "Time" => icon::CLOCK, _ => icon::CROSSHAIR };
+                    p.text(rect.left_center() + egui::vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, glyph, egui::FontId::proportional(14.0), brand::lerp(INK_DIM, EMBER, lit));
+                    p.text(rect.left_center() + egui::vec2(38.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.0), brand::lerp(INK.gamma_multiply(0.82), INK, lit));
+                    if !hint.is_empty() {
+                        p.text(rect.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, hint, brand::mono(10.5), INK_DIM);
+                    } else if sel {
+                        p.text(rect.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, icon::ARROW_ELBOW_DOWN_LEFT, egui::FontId::proportional(13.0), EMBER);
+                    }
+                    if sel && (down || up) {
                         r.scroll_to_me(None);
                     }
                     if r.clicked() || (sel && enter) {
@@ -465,15 +516,29 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
                     }
                 }
                 if let Some(k) = chosen {
-                    act = std::mem::replace(&mut items[k].1, Act::None);
+                    act = std::mem::replace(&mut items[k].3, Act::None);
                     close = true;
                 }
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
+                for (key, what) in [("↑↓", "move"), ("↵", "run"), ("Esc", "close")] {
+                    brand::keycap(ui, key);
+                    ui.label(egui::RichText::new(what).size(11.0).color(INK_DIM));
+                    ui.add_space(8.0);
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let total = items.len();
+                    let shown = if total > n { format!("{n} of {total}") } else { total.to_string() };
+                    ui.label(egui::RichText::new(format!("{shown} results")).font(brand::mono(10.5)).color(INK_DIM));
+                });
             });
             if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                 close = true;
             }
         });
-        if close {
+        if close || scrim {
             s.palette_open = false;
             s.palette_query.clear();
             s.palette_index = 0;
@@ -481,33 +546,20 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
     }
 
     // ── Clone / Save-as dialogs ──
+    let ck = super::brand::presence(ctx, "clone_dialog", s.clone_dialog.is_some(), 0.18);
     if let Some(mut name) = s.clone_dialog.clone() {
-        let mut open = true;
-        let mut done = false;
-        egui::Window::new("Clone to sandbox").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.label(egui::RichText::new("The real data stays untouched; your sandbox is a copy of this moment.").size(11.5).color(MUTED));
-            ui.text_edit_singleline(&mut name);
-            if ui.add(egui::Button::new(egui::RichText::new("Create sandbox").strong()).fill(egui::Color32::from_rgb(90, 66, 24))).clicked() {
-                done = true;
-            }
-        });
-        s.clone_dialog = if open && !done { Some(name.clone()) } else { None };
+        let (done, cancel) = name_dialog(ctx, "clone_dialog", ck, "reference → sandbox", "Clone to sandbox", "The real data stays untouched; your sandbox is a copy of this moment.", &mut name, "Create sandbox");
+        s.clone_dialog = if !done && !cancel { Some(name.clone()) } else { None };
         if done {
             if let Err(e) = sim.clone_to_sandbox(name.trim(), now) {
                 sim.say(format!("Clone failed: {e}"), now);
             }
         }
     }
+    let sk = super::brand::presence(ctx, "save_as_dialog", s.save_as_dialog.is_some(), 0.18);
     if let Some(mut name) = s.save_as_dialog.clone() {
-        let mut open = true;
-        let mut done = false;
-        egui::Window::new("Save as new sandbox").open(&mut open).collapsible(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-            ui.text_edit_singleline(&mut name);
-            if ui.button("Save").clicked() {
-                done = true;
-            }
-        });
-        s.save_as_dialog = if open && !done { Some(name.clone()) } else { None };
+        let (done, cancel) = name_dialog(ctx, "save_as_dialog", sk, "branch", "Save as new sandbox", "Saves a copy under this name and switches to it. The original keeps its last save.", &mut name, "Save copy");
+        s.save_as_dialog = if !done && !cancel { Some(name.clone()) } else { None };
         if done {
             if let Session::Sandbox(m) = &sim.session {
                 let copy = super::home::save_as(m, name.trim());
@@ -551,8 +603,42 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
         }
         Act::Command(c) => run_command(c, s, &mut sim, &mut settings, now),
     }
-    let _ = keys;
     Ok(())
+}
+
+/// A small modal asking for a name: header, note, field, primary action. Returns (done, cancelled).
+#[allow(clippy::too_many_arguments)]
+fn name_dialog(ctx: &egui::Context, id: &str, k: f32, caption: &str, title: &str, note: &str, name: &mut String, action: &str) -> (bool, bool) {
+    use super::brand;
+    let mut done = false;
+    let mut cancel = false;
+    let (_, scrim) = brand::dialog(ctx, id, k, egui::Align2::CENTER_CENTER, egui::Vec2::ZERO, 400.0, |ui| {
+        cancel = brand::dialog_header(ui, caption, title);
+        ui.label(egui::RichText::new(note).size(12.0).color(brand::INK_DIM));
+        ui.add_space(12.0);
+        ui.label(brand::caption("name", brand::INK_DIM));
+        let r = ui.add(egui::TextEdit::singleline(name).desired_width(f32::INFINITY).margin(egui::vec2(8.0, 6.0)));
+        if k < 1.0 && !r.has_focus() {
+            r.request_focus();
+        }
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.add_space(16.0);
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let ok = !name.trim().is_empty();
+                if ui.add_enabled(ok, egui::Button::new(egui::RichText::new(action).strong().color(egui::Color32::from_rgb(20, 14, 4))).fill(brand::EMBER).min_size(egui::vec2(130.0, 32.0))).clicked() || (ok && enter) {
+                    done = true;
+                }
+                if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(80.0, 32.0))).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            cancel = true;
+        }
+    });
+    (done, cancel || scrim)
 }
 
 pub fn run_command(c: Cmd, s: &mut UiState, sim: &mut Sim, settings: &mut UserSettings, now: f64) {
