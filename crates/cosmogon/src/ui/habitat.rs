@@ -241,6 +241,22 @@ fn config(ui: &mut egui::Ui, c: &mut Config) {
         ui.label("Experimental design bands; not medical limits. Sound & Alerts configures existing Disaster/Space notification routing.");
     });
 }
+/// A caption row picks the group, then underline tabs pick within it. The group is derived
+/// from `current`, so no extra state is kept.
+pub(super) fn grouped_tabs(ui:&mut egui::Ui,id:&str,current:&mut usize,groups:&[(&str,&[(usize,&str)])]) {
+    let group=groups.iter().position(|g|g.1.iter().any(|t|t.0==*current)).unwrap_or(0);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x=18.0;
+        for (i,(name,items)) in groups.iter().enumerate() {
+            let on=i==group;
+            let r=ui.add(egui::Label::new(super::brand::caption(name,if on {super::brand::EMBER} else {super::brand::INK_DIM})).sense(egui::Sense::click()));
+            if r.clicked() && !on {*current=items[0].0;}
+        }
+    });
+    ui.add_space(6.0);
+    let tabs:Vec<(usize,&str,&str)>=groups[group].1.iter().map(|(i,l)|(*i,*l,"")).collect();
+    super::brand::tabs(ui,id,current,&tabs,13.0);
+}
 #[allow(clippy::too_many_arguments)]
 pub fn panel(
     mut contexts: EguiContexts,
@@ -288,21 +304,12 @@ pub fn panel(
             ("Crops",&[(4,"Crop planner"),(11,"Installed crops")]),
             ("Results",&[(7,"Recordings"),(8,"WHY")]),
         ];
-        let group=GROUPS.iter().position(|g|g.1.iter().any(|t|t.0==form.tab)).unwrap_or(0);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x=18.0;
-            for (i,(name,items)) in GROUPS.iter().enumerate() {
-                let on=i==group;
-                let r=ui.add(egui::Label::new(super::brand::caption(name,if on {super::brand::EMBER} else {super::brand::INK_DIM})).sense(egui::Sense::click()));
-                if r.clicked() && !on {form.tab=items[0].0;}
-            }
-        });
-        ui.add_space(6.0);
-        {let tabs:Vec<(usize,&str,&str)>=GROUPS[group].1.iter().map(|(i,l)|(*i,*l,"")).collect();
-        super::brand::tabs(ui,"habitat_tabs",&mut form.tab,&tabs,13.0);}
+        grouped_tabs(ui,"habitat_tabs",&mut form.tab,&GROUPS);
         ui.add_space(10.0);
         super::brand::settle(ui,"habitat_tab",form.tab);
-        if form.tab!=4 && form.tab!=7 && form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 {super::heading(ui,"Experimental mass, power and heat budgets");
+        // Only tabs without a title of their own get the budgets heading; the disclaimer stays on all of them.
+        if matches!(form.tab,0|1|3) && !sim.universe.habitats.is_empty() {super::heading(ui,"Experimental mass, power and heat budgets");}
+        if form.tab!=4 && form.tab!=7 && form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 {
         ui.label(egui::RichText::new("NASA reference crew rates · user-assumed equipment · unvalidated field accuracy").small().color(MUTED));ui.add_space(4.0);}
         if sim.is_reference() {ui.colored_label(ACCENT,"Clone this reference world to a sandbox before building or configuring habitats.");}
         if form.tab!=7 && (form.tab!=4 || !sim.universe.habitats.is_empty() && (form.crop.pane!=5 || form.crop.supplies.pane==3)) {egui::ComboBox::from_id_salt("habitat-selection").selected_text(form.selected.and_then(|id|sim.universe.habitats.iter().find(|h|h.id==id)).map(|h|h.definition.name.as_str()).unwrap_or("No habitats in this world")).show_ui(ui,|ui| {
@@ -393,7 +400,7 @@ pub fn panel(
               8=>{form.why.show(ui,h,sim.universe.time,sim.paused);}
               1|5|6|9|10|11|12|13=>{
                 if form.key!=Some((sim.generation,h.id)) || form.baseline.as_ref()!=Some(c) {form.key=Some((sim.generation,h.id));form.draft=c.clone();form.baseline=Some(c.clone());}
-                if form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 && form.tab!=13 {ui.label("Changes are staged until Apply. Stored mass/energy stay intact; reducing capacity below stored quantity is rejected.");}
+                if form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 && form.tab!=13 {ui.label(egui::RichText::new("Changes are staged until Apply. Stored mass/energy stay intact; reducing capacity below stored quantity is rejected.").small().color(MUTED));}
                 if form.tab==5 {super::habitat_oxygen::readings(ui,h);}
                 if form.tab==6 {super::habitat_water::readings(ui,h);}
                 if form.tab==9 {
