@@ -63,7 +63,7 @@ impl View {
         json!({"pending":self.pending(),"request":self.request,"complete_manifest":self.complete,"status":self.status})
     }
     pub fn controls(&mut self, ui: &mut egui::Ui, busy: bool) -> bool {
-        ui.strong("Research figure · exact stored values");
+        super::heading(ui, "Research figure · exact stored values");
         ui.label(egui::RichText::new("SVG chart, original CSV values, exact source inputs and graph layout. Existing folders protected.").small().color(MUTED));
         if self.output.is_empty() {
             self.output = crate::persistence::data_dir()
