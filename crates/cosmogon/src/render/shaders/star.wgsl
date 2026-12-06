@@ -41,11 +41,25 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Far away the disc is a few pixels and its HDR feeds the bloom glare. Resolved up close,
     // that same HDR clips to a flat white disc, so compress the peak to a level the tonemapper
     // keeps: limb darkening, granulation and spots then show.
-    let resolved = smoothstep(0.03, 0.004, length(fwidth(n)));
+    // Hue tells temperature here: blue is weak on cool stars, red weak on hot ones.
+    // fwidth(n) spikes at the silhouette (the normal turns fast there), which read as
+    // "unresolved" and left a clipped white ring round the disc; × mu undoes that.
+    let resolved = smoothstep(0.03, 0.004, length(fwidth(n)) * max(mu, 0.02));
     let peak = max(max(star.color.r, star.color.g), max(star.color.b, 1e-4));
-    let scale = mix(1.0, min(peak, 0.8) / peak, resolved);
-    // Up close the cooler, higher layers seen at the limb read redder, and granulation shows.
-    let warm = mix(vec3<f32>(1.0), mix(vec3<f32>(1.0, 0.5, 0.22), vec3<f32>(1.0, 0.93, 0.82), sqrt(mu)), resolved);
+    let hue = star.color.rgb / peak;
+    let cool = smoothstep(0.7, 0.15, hue.b);
+    let hot = smoothstep(0.95, 0.6, hue.r);
+    // AgX bleaches bright colour, so a resolved M dwarf came out beige: pre-saturate cool
+    // discs and keep them dimmer (they are, per area). Hot discs get headroom to read
+    // blue-white rather than grey-blue.
+    // Brightness blends geometrically: a hot star's point level (~200) mixed linearly with the
+    // disc level (~1) stays clipped white until fully resolved.
+    let cap = min(peak, 0.8 * (1.0 - 0.35 * cool) * (1.0 + 0.6 * hot));
+    let col = mix(hue, pow(hue, vec3<f32>(1.0 + 0.6 * cool)), resolved) * peak * pow(cap / peak, resolved);
+    // Up close the cooler, higher layers seen at the limb read redder (less so on hot stars),
+    // and granulation shows.
+    let limb_col = mix(vec3<f32>(1.0, 0.5, 0.22), vec3<f32>(1.0, 0.82, 0.7), hot);
+    let warm = mix(vec3<f32>(1.0), mix(limb_col, vec3<f32>(1.0, 0.93, 0.82), sqrt(mu)), resolved);
     let grain = 1.0 + resolved * 0.12 * cells;
-    return vec4<f32>(star.color.rgb * k * scale * warm * grain, 1.0);
+    return vec4<f32>(col * k * warm * grain, 1.0);
 }
