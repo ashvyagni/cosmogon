@@ -316,7 +316,7 @@ impl FlightUi {
         }));
     }
     fn support(&mut self,ui:&mut egui::Ui,sim:&Sim) {
-        ui.strong("Footprint, loads and ground-relative motion");
+        super::heading(ui, "Footprint, loads and ground-relative motion");
         ui.label("A contact footprint shows where the modeled feet push. A conditional hold comparison checks the forces needed to follow the rotating ground. Neither attaches the craft or permits delivery.");
         if let Some(status)=&self.support_status {ui.add(egui::Label::new(status).wrap());}
         if let Some(report)=&self.support_result {
@@ -360,7 +360,7 @@ impl FlightUi {
         }));
     }
     fn arrival(&mut self, ui: &mut egui::Ui, sim: &mut Sim, plan: &Plan, now: f64) {
-        ui.strong("Rotating surface-relative approach");
+        super::heading(ui, "Rotating surface-relative approach");
         ui.label("Ground motion includes body translation and spin. Geographic altitude is above the spherical flight boundary; overview terrain is a separate reading.");
         if let Some(status) = &self.arrival_status {
             ui.add(egui::Label::new(status).wrap());
@@ -590,8 +590,7 @@ impl FlightUi {
             .cloned()
         {
             if let Some(limits)=&flight.definition.entry {
-                ui.separator();
-                ui.strong("Entry heating limits and evidence");
+                super::heading(ui, "Entry heating limits and evidence");
                 ui.label(format!(
                     "Interface altitude {:.3} m · nose radius {:.3} m · flux coefficient {:.4e}",
                     limits.entry_interface_altitude_m, limits.nose_radius_m, limits.heat_flux_coefficient
@@ -613,8 +612,7 @@ impl FlightUi {
                 ui.label(egui::RichText::new("Sutton-Graves stagnation flux on the modeled exponential atmosphere; heating accrues at every accepted substep. No aerodynamic force, attitude controller or trajectory guidance is modeled.").small().color(MUTED));
             }
             if let Some(limits)=&flight.definition.landing {
-                ui.separator();
-                ui.strong("Landing limits and touchdown evidence");
+                super::heading(ui, "Landing limits and touchdown evidence");
                 ui.label(format!(
                     "Touchdown bounds {:.3} m/s vertical · {:.3} m/s horizontal · liftoff +{:.3} m above start clearance",
                     limits.maximum_touchdown_vertical_speed_m_s, limits.maximum_touchdown_horizontal_speed_m_s, limits.liftoff_altitude_m
@@ -696,8 +694,7 @@ impl FlightUi {
                     .filter(|h| h.definition.body.system == flight.definition.parent.system)
                     .collect();
                 if !same_system.is_empty() {
-                    ui.separator();
-                    ui.strong("Co-located habitat transfer");
+                    super::heading(ui, "Co-located habitat transfer");
                     ui.label("Atomic move of held cargo into finite habitat storage. Reach, rate and remaining capacity are checked; nothing is modeled if the craft is not co-located with the habitat within the handling reach.");
                     egui::ComboBox::from_id_salt("live-transfer-habitat")
                         .selected_text(
@@ -780,8 +777,7 @@ impl FlightUi {
                     }
                 }
                 if let Some(limits)=&flight.definition.launch {
-                    ui.separator();
-                    ui.strong("Launch limits and trajectory evidence");
+                    super::heading(ui, "Launch limits and trajectory evidence");
                     ui.label(format!(
                         "Structural specific-force bound {:.3} m/s² · liftoff above start +{:.3} m · surface start within {:.3} m",
                         limits.maximum_acceleration_m_s2, limits.liftoff_altitude_m, limits.maximum_start_altitude_m
@@ -807,8 +803,7 @@ impl FlightUi {
                 }
             }
             if flight.definition.contact.is_none() {
-                ui.separator();
-                ui.strong("Osculating orbit about the parent body");
+                super::heading(ui, "Osculating orbit about the parent body");
                 match cosmogon_sim::vehicle_orbit::observe(&sim.universe, &flight) {
                     Ok(elements) => {
                         ui.label(format!(
@@ -890,8 +885,7 @@ impl FlightUi {
             bundle.study.flight.plan.definition.name
         ));
         if let Some(mission) = bundle.manifest.get("mission").filter(|m| m.is_object()) {
-            ui.separator();
-            ui.strong("Mission evidence chain (whole span)");
+            super::heading(ui, "Mission evidence chain (whole span)");
             ui.label(
                 "Consolidated retained ledgers and applied transfer records; every value replays from this recording.",
             );
@@ -1029,8 +1023,7 @@ impl FlightUi {
         );
         let row = &bundle.rows[self.selected_row];
         if bundle.study.flight.entry.is_some() {
-            ui.separator();
-            ui.strong("Entry heating evidence at this observation");
+            super::heading(ui, "Entry heating evidence at this observation");
             match &row.flight.entry_ledger {
                 Some(ledger) => {
                     ui.label(format!(
@@ -1048,8 +1041,7 @@ impl FlightUi {
             }
         }
         if bundle.study.flight.landing.is_some() {
-            ui.separator();
-            ui.strong("Landing touchdown evidence at this observation");
+            super::heading(ui, "Landing touchdown evidence at this observation");
             match &row.flight.landing_ledger {
                 Some(ledger) => {
                     ui.label(format!(
@@ -1096,7 +1088,7 @@ impl FlightUi {
         ui.collapsing("New flight study", |ui| self.study_controls(ui, world));
     }
     fn files(&mut self, ui: &mut egui::Ui, world: &Universe) {
-        ui.strong("Protected full-world recordings");
+        super::heading(ui, "Protected full-world recordings");
         ui.label("Complete recording folder");
         ui.text_edit_singleline(&mut self.input);
         if ui
@@ -1159,8 +1151,7 @@ impl FlightUi {
         {
             self.status=Some(match Study::new(world,self.draft.clone().unwrap(),self.samples,self.interval_s).and_then(|s|s.export_setup(world,Path::new(self.definition_output.trim()))) {Ok(())=>"Protected setup folder written with definition.json and origin.cosmo; the original starting world is retained exactly.".into(),Err(e)=>e});
         }
-        ui.separator();
-        ui.strong("Model and source limits");
+        super::heading(ui, "Model and source limits");
         ui.label("Newtonian test particle; primary star, companion and present-body gravity. Fixed task and source-sampling approximations are retained in every manifest.");
         ui.label("Original flight uses spherical contact. Explicit terrain mode adds authored rigid-body/gear dynamics; it does not establish safe landing or attachment.");
         let entry_note = match self.draft.as_ref().and_then(|d| d.entry.as_ref()) {
@@ -1381,7 +1372,7 @@ fn readings(ui: &mut egui::Ui, f: &Flight, world_time: f64) {
         });
     }
     if let Some(h)=&f.definition.handling {
-        ui.strong("Finite surface handling equipment");
+        super::heading(ui, "Finite surface handling equipment");
         ui.label(format!("Species limit {:.0} kg · total {:.0} kg · shared O₂ interface {:.0} kg · required window {:.3} s",h.per_species_limit_kg,h.total_limit_kg,h.oxygen_interface_limit_kg,h.required_operation_window_s));
         ui.label(format!("Declared draw {:.0} W · thermal rejection {:.0} W (assumptions; no craft power bus or thermal integration) · current supported window {}",h.power_w,h.thermal_rejection_w,f.operation_ledger.as_ref().map(|l|format!("{:.3} s",l.current_window_s)).unwrap_or("none".into())));
         ui.label("Handling is authorize-only: this build never transfers, receives or delivers cargo.");
