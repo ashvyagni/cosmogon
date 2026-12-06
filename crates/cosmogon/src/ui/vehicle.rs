@@ -233,8 +233,13 @@ pub fn panel(
     let max_height = (ctx.available_rect().height() - 210.).max(240.);
     let form = &mut *form;
     super::brand::window(ctx, egui::Window::new("Supply vehicles").default_pos([345.,82.]).default_width(600.).default_height(570.).max_height(max_height), "Supply vehicles", &mut open, |ui| {
-        {let tabs:Vec<(usize,&str,&str)>=["Design","Burn plan","Results","Models & files","World flight","Recorded flight","Flight models & files","Approach","Footprint & loads","Cargo epochs"].iter().enumerate().map(|(i,l)|(i,*l,"")).collect();
-        super::brand::tabs(ui,"vehicle_tabs",&mut form.pane,&tabs,13.0);}
+        // Ten tabs wrap at the default width; group them the way Habitat engineering does.
+        const GROUPS:[(&str,&[(usize,&str)]);3]=[
+            ("Bench",&[(0,"Design"),(1,"Burn plan"),(2,"Results"),(3,"Models & files"),(9,"Cargo epochs")]),
+            ("Flight",&[(4,"World flight"),(7,"Approach"),(8,"Footprint & loads")]),
+            ("Records",&[(5,"Recorded flight"),(6,"Flight models & files")]),
+        ];
+        super::habitat::grouped_tabs(ui,"vehicle_tabs",&mut form.pane,&GROUPS);
         ui.add_space(4.0);
         if form.pane < 4 {ui.label(egui::RichText::new("Finite propellant and cargo · authored free-space propulsion bench").small().color(MUTED));}
         if form.pane == 9 {ui.label(egui::RichText::new("Piecewise cargo-removal mass epochs · no world delivery").small().color(MUTED));}
@@ -256,7 +261,7 @@ pub fn panel(
     });
     state.vehicle_open = open;
 }
-fn number(ui: &mut egui::Ui, label: &str, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
+pub(super) fn number(ui: &mut egui::Ui, label: &str, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
     ui.horizontal(|ui| {
         // A fixed label column keeps every value in one aligned column.
         let w = 290.0_f32.min(ui.available_width() * 0.6);
