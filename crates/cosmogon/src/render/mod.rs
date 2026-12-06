@@ -562,9 +562,10 @@ fn star_uniform(star: &cosmogon_sim::astro::Star, t: f64, seed: f32) -> StarUnif
     let k = 60.0 * lum;
     let teff = star.temperature_at(t);
     let limb = (0.85 - (teff as f32 - 3500.0) / 12000.0).clamp(0.35, 0.85);
-    // Starspots on cool dwarfs; giants show giant convection cells instead.
+    // Starspots on cool dwarfs; giants show giant convection cells instead. Hot (A, B, O) stars have
+    // no convective envelope, so no spots however "active" the flare model calls them.
     let giant = star.phase(t) == cosmogon_sim::astro::star::StellarPhase::Giant;
-    let spots = if giant { 0.0 } else { ((6200.0 - teff as f32) / 3000.0).clamp(0.0, 0.9) * 0.6 + 0.1 * star.flare_activity_at(t) as f32 };
+    let spots = if giant { 0.0 } else { ((6200.0 - teff as f32) / 3000.0).clamp(0.0, 0.9) * 0.6 + 0.1 * star.flare_activity_at(t) as f32 * ((7500.0 - teff as f32) / 1500.0).clamp(0.0, 1.0) };
     // Convection cells: tens of thousands of small granules on the Sun, a few giant cells
     // on red supergiants (Betelgeuse shows only a handful).
     let r_sun = star.current_radius(t) / cosmogon_sim::astro::SOLAR_RADIUS;
