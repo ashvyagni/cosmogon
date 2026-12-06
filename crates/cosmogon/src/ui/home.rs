@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 
-use bevy::math::DVec3;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
 use bevy_egui::{egui, EguiContexts, EguiTextureHandle};
@@ -13,10 +12,8 @@ use cosmogon_sim::sandbox::WHAT_IFS;
 use cosmogon_sim::universe::{EnabledSystems, LIFE_PRESETS};
 use cosmogon_sim::{Scenario, UniverseSettings};
 
-use super::{UiState, ACCENT, ACCENT_DIM, DANGER, MUTED, TEXT};
+use super::{brand, UiState, ACCENT, ACCENT_DIM, DANGER, MUTED, TEXT};
 use crate::persistence::{self, list_saves, list_sandboxes, GraphicsPreset, Manifest, SandboxEntry, UserSettings};
-use crate::render::materials::{AtmosphereMaterial, AtmosphereUniform, PlanetMaterial, PlanetUniform};
-use crate::render::{atmosphere_look, bake, solid_image, SharedMeshes, ViewInfo};
 use crate::sim::{begin_load_legacy, begin_new, begin_open_sandbox, begin_reference, MenuMessage, NewSandbox, PendingUniverse};
 use crate::state::AppState;
 
@@ -29,6 +26,7 @@ pub enum MenuScreen {
     Scenarios,
     Settings,
     Credits,
+    Profiles,
 }
 
 /// Sandbox templates (docs/SANDBOX_VISION.md).
@@ -162,145 +160,14 @@ impl NewForm {
 #[derive(Default)]
 pub struct Thumbs(pub HashMap<String, Option<(Handle<Image>, egui::TextureId)>>);
 
-#[derive(Component)]
-struct MenuVisual;
-
-pub struct MenuScenePlugin;
-
-impl Plugin for MenuScenePlugin {
-    fn build(&self, app: &mut App) {
-        app.add_systems(OnEnter(AppState::MainMenu), spawn_showcase)
-            .add_systems(OnEnter(AppState::Observing), despawn_showcase)
-            .add_systems(Update, place_showcase.run_if(not(in_state(AppState::Observing))));
-    }
-}
-
-/// A freshly generated Earth-like world (never the same twice) behind the menu.
-fn spawn_showcase(
-    mut commands: Commands,
-    existing: Query<(), With<MenuVisual>>,
-    shared: Res<SharedMeshes>,
-    mut planet_mats: ResMut<Assets<PlanetMaterial>>,
-    mut atmo_mats: ResMut<Assets<AtmosphereMaterial>>,
-    mut images: ResMut<Assets<Image>>,
-) {
-    if !existing.is_empty() {
-        return;
-    }
-    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(7);
-    let settings = UniverseSettings { seed, scenario: Scenario::GardenWorld, ..Default::default() };
-    let sys = cosmogon_sim::astro::generate::generate_system(&settings, 0, cosmogon_sim::Vec3d::ZERO, true);
-    let Some(body) = sys.bodies.iter().find(|b| b.kind == cosmogon_sim::astro::BodyKind::Rocky && b.hydro.ocean_fraction > 0.2).or(sys.bodies.first()) else { return };
-    let mut body = body.clone();
-    body.radius = 6.371e6;
-    let baked = bake::bake_surface(&body, true, 2048);
-    let mk = |data: Vec<u8>, f| {
-        let mut img = Image::new(
-            bevy::render::render_resource::Extent3d { width: baked.width, height: baked.height, depth_or_array_layers: 1 },
-            bevy::render::render_resource::TextureDimension::D2,
-            data,
-            f,
-            bevy::asset::RenderAssetUsages::RENDER_WORLD,
-        );
-        img.sampler = bevy::image::ImageSampler::linear();
-        img
-    };
-    let albedo = images.add(mk(baked.albedo, TextureFormat::Rgba8UnormSrgb));
-    let clouds = images.add(mk(baked.clouds, TextureFormat::R8Unorm));
-    let lights = images.add(solid_image([0, 0, 0, 0], TextureFormat::R8Unorm));
-    let sun = Vec4::new(-0.55, 0.3, 0.8, 1.5);
-    let (ac, astr) = atmosphere_look(&body).unwrap_or(([0.3, 0.55, 1.0], 0.8));
-    let m = planet_mats.add(PlanetMaterial {
-        u: PlanetUniform {
-            sun: Vec3::new(sun.x, sun.y, sun.z).normalize().extend(sun.w),
-            sun_color: Vec4::new(1.0, 1.0, 1.0, 0.0047),
-            atmo: Vec4::new(ac[0], ac[1], ac[2], astr),
-            params: Vec4::new(0.0, 0.85, 0.0, 1.0),
-            look: Vec4::new(0.0, 1.0, 0.0, 0.0),
-            center: Vec4::new(0.0, 0.0, 0.0, 6.371e6),
-            ..default()
-        },
-        albedo,
-        clouds,
-        lights: lights.clone(),
-        emission: lights.clone(),
-        ring: images.add(solid_image([0, 0, 0, 0], TextureFormat::Rgba8UnormSrgb)),
-    });
-    let look = crate::render::look::Look::of(&body);
-    let o = crate::render::atmosphere_optics(&body, &look).unwrap_or(crate::render::Optics { top: 1.02, h: 0.0044, beta: [10.0, 23.0, 55.0], mie: 5.0, g: 0.76 });
-    let a = atmo_mats.add(AtmosphereMaterial {
-        u: AtmosphereUniform {
-            sun: Vec3::new(sun.x, sun.y, sun.z).normalize().extend(sun.w),
-            sun_color: Vec4::new(1.0, 1.0, 1.0, 0.0047),
-            center: Vec4::new(0.0, 0.0, 0.0, 6.371e6),
-            optics: Vec4::new(o.top, o.h, o.mie, o.g),
-            beta: Vec4::new(o.beta[0], o.beta[1], o.beta[2], 0.0),
-            ..default()
-        },
-    });
-    let top = o.top;
-    commands
-        .spawn((Mesh3d(shared.sphere.clone()), MeshMaterial3d(m), Transform::from_scale(Vec3::splat(6.371e6)), MenuVisual))
-        .with_children(|p| {
-            p.spawn((Mesh3d(shared.sphere.clone()), MeshMaterial3d(a), Transform::from_scale(Vec3::splat(top))));
-        });
-}
-
-fn place_showcase(
-    view: Res<ViewInfo>,
-    time: Res<Time>,
-    mut q: Query<(&mut Transform, &MeshMaterial3d<PlanetMaterial>, &Children), With<MenuVisual>>,
-    shells: Query<&MeshMaterial3d<AtmosphereMaterial>>,
-    mut planet_mats: ResMut<Assets<PlanetMaterial>>,
-    mut atmo_mats: ResMut<Assets<AtmosphereMaterial>>,
-) {
-    for (mut tf, m, children) in &mut q {
-        tf.translation = (DVec3::ZERO - view.origin).as_vec3();
-        tf.rotation = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(0.4) * Quat::from_rotation_z(time.elapsed_secs() * 0.02);
-        let center = tf.translation.extend(6.371e6);
-        let q = tf.rotation.inverse();
-        if let Some(mat) = planet_mats.get_mut(&m.0) {
-            mat.u.center = center;
-            mat.u.orient = Vec4::new(q.x, q.y, q.z, q.w);
-        }
-        for c in children.iter() {
-            if let Ok(s) = shells.get(c) {
-                if let Some(mat) = atmo_mats.get_mut(&s.0) {
-                    mat.u.center = center;
-                }
-            }
-        }
-    }
-}
-
-fn despawn_showcase(mut commands: Commands, q: Query<Entity, With<MenuVisual>>) {
-    for e in &q {
-        commands.entity(e).despawn();
-    }
-}
-
-fn nav_button(ui: &mut egui::Ui, text: &str, selected: bool, enabled: bool) -> egui::Response {
-    let color = if !enabled { MUTED.gamma_multiply(0.6) } else if selected { ACCENT } else { TEXT };
-    let r = ui.add_enabled(enabled, egui::Button::new(egui::RichText::new(text).size(15.0).color(color).extra_letter_spacing(2.0)).frame(false).min_size(egui::vec2(260.0, 34.0)));
-    if selected {
-        let rect = r.rect;
-        ui.painter().line_segment([rect.left_bottom() + egui::vec2(0.0, -4.0), rect.left_bottom() + egui::vec2(36.0, -4.0)], egui::Stroke::new(2.0_f32, ACCENT));
-    }
-    r
-}
-
-fn panel_frame() -> egui::Frame {
-    egui::Frame::new().fill(egui::Color32::from_rgba_unmultiplied(6, 8, 14, 236)).inner_margin(egui::Margin::symmetric(36, 30))
-}
-
 fn card(ui: &mut egui::Ui, selected: bool, add: impl FnOnce(&mut egui::Ui)) -> egui::Response {
-    let stroke = if selected { egui::Stroke::new(1.5_f32, ACCENT) } else { egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 46, 64)) };
+    let stroke = if selected { egui::Stroke::new(1.5_f32, ACCENT) } else { egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(34, 37, 46)) };
     egui::Frame::new()
-        .fill(if selected { egui::Color32::from_rgb(26, 22, 14) } else { egui::Color32::from_rgb(13, 17, 27) })
+        .fill(if selected { egui::Color32::from_rgb(26, 22, 14) } else { egui::Color32::from_rgb(15, 17, 22) })
         .stroke(stroke)
         .corner_radius(8)
         .inner_margin(14)
-        .show(ui, add)
+        .show(ui, |ui| ui.vertical(add))
         .response
         .interact(egui::Sense::click())
 }
@@ -319,6 +186,33 @@ fn ago(unix: u64) -> String {
     }
 }
 
+enum HomeAction {
+    Screen(MenuScreen),
+    Continue,
+    Reference,
+    Tour,
+    Quit,
+}
+
+/// One HOME row: mono index, label, and a plain sentence saying what it does.
+fn home_row(ui: &mut egui::Ui, index: usize, label: &str, desc: &str, selected: bool, enabled: bool) -> egui::Response {
+    let (rect, r) = ui.allocate_exact_size(egui::vec2(470.0, 54.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+    let hot = ui.ctx().animate_bool_with_time(r.id, enabled && (r.hovered() || selected), 0.16);
+    let p = ui.painter();
+    let x = rect.left() + 34.0 + 8.0 * hot;
+    let dim = if enabled { 1.0 } else { 0.4 };
+    p.text(egui::pos2(rect.left(), rect.top() + 9.0), egui::Align2::LEFT_TOP, format!("{index:02}"), brand::mono(11.0), brand::lerp(brand::INK_DIM, brand::EMBER, hot).gamma_multiply(dim));
+    let title = p.layout_no_wrap(label.to_uppercase(), egui::FontId::proportional(18.0), if selected { brand::EMBER } else { brand::INK.gamma_multiply(dim) });
+    let title_w = title.size().x;
+    p.galley(egui::pos2(x, rect.top() + 4.0), title, brand::INK);
+    p.text(egui::pos2(x, rect.top() + 30.0), egui::Align2::LEFT_TOP, desc, egui::FontId::proportional(12.0), brand::INK_DIM.gamma_multiply(dim * (0.75 + 0.25 * hot)));
+    if hot > 0.01 {
+        let y = rect.top() + 26.0;
+        p.line_segment([egui::pos2(x, y), egui::pos2(x + title_w * hot, y)], egui::Stroke::new(1.5_f32, brand::EMBER));
+    }
+    if enabled { r.on_hover_cursor(egui::CursorIcon::PointingHand) } else { r }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn main_menu(
     mut contexts: EguiContexts,
@@ -331,6 +225,8 @@ pub fn main_menu(
     mut images: ResMut<Assets<Image>>,
     time: Res<Time>,
     mut thumbs: Local<Thumbs>,
+    mut fluid: ResMut<super::fluid::Fluid>,
+    mut workspace: ResMut<crate::research_workspace::ResearchWorkspace>,
 ) -> Result {
     // Thumbnails need the egui texture registry before the context is borrowed.
     if ui_state.menu == MenuScreen::Load {
@@ -354,11 +250,32 @@ pub fn main_menu(
         }
     }
     let now = time.elapsed_secs_f64();
+    let t = now as f32;
     let ctx = contexts.ctx_mut()?;
     let s = &mut *ui_state;
+    fluid.run(ctx, time.delta_secs(), 1.0);
+    // Scrim under the menu column so the text stays readable over dense dye.
+    {
+        let r = ctx.content_rect();
+        let mut mesh = egui::Mesh::default();
+        // Solid behind the text column, then a long fade so the dye still reads as one field.
+        let hold = r.left() + r.width() * 0.36;
+        let edge = r.left() + r.width() * 0.62;
+        let dark = brand::VOID.gamma_multiply(0.86);
+        for (x, c) in [(r.left(), dark), (hold, dark), (edge, egui::Color32::TRANSPARENT)] {
+            mesh.colored_vertex(egui::pos2(x, r.top()), c);
+            mesh.colored_vertex(egui::pos2(x, r.bottom()), c);
+        }
+        for i in 0..2u32 {
+            let a = i * 2;
+            mesh.add_triangle(a, a + 2, a + 3);
+            mesh.add_triangle(a, a + 3, a + 1);
+        }
+        ctx.layer_painter(egui::LayerId::background()).add(egui::Shape::mesh(mesh));
+    }
 
-    // Cinematic intro: the title fades in over the planet; any click skips it.
-    let intro_len = 2.6;
+    // Intro: the mark draws itself out of the void while the fluid wakes up behind it.
+    let intro_len = 2.8;
     let start = *s.intro_started.get_or_insert(now);
     let in_intro = settings.intro && now - start < intro_len && !s.intro_skipped;
     if in_intro {
@@ -366,114 +283,162 @@ pub fn main_menu(
             s.intro_skipped = true;
         }
         let k = ((now - start) / intro_len) as f32;
-        let alpha = (k / 0.35).min(1.0) * (1.0 - ((k - 0.8) / 0.2).clamp(0.0, 1.0));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::from_rgba_unmultiplied(0, 0, 0, (200.0 * (1.0 - k)) as u8))).show(ctx, |ui| {
+        brand::curtain(ctx, 1.0 - k * 0.9);
+        let alpha = (k / 0.4).min(1.0) * (1.0 - ((k - 0.82) / 0.18).clamp(0.0, 1.0));
+        egui::Area::new(egui::Id::new("intro")).order(egui::Order::Debug).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() * 0.38);
-                ui.label(egui::RichText::new("COSMOGON").size(64.0).strong().extra_letter_spacing(18.0).color(TEXT.gamma_multiply(alpha)));
-                ui.add_space(8.0);
-                ui.label(egui::RichText::new("a universe that remembers").size(17.0).italics().color(ACCENT.gamma_multiply(alpha)));
+                brand::wordmark(ui, 54.0, t, alpha);
+                ui.add_space(14.0);
+                ui.label(egui::RichText::new("a universe that remembers").size(16.0).italics().color(brand::EMBER.gamma_multiply(alpha)));
             });
         });
         ctx.request_repaint();
         return Ok(());
     }
 
-    // ── Navigation column ──
-    egui::SidePanel::left("nav").exact_width(330.0).resizable(false).frame(panel_frame()).show(ctx, |ui| {
-        ui.add_space(24.0);
-        ui.label(egui::RichText::new("COSMOGON").size(34.0).color(TEXT).strong().extra_letter_spacing(5.0));
-        ui.label(egui::RichText::new("universe sandbox").size(14.0).color(ACCENT).italics());
-        ui.add_space(40.0);
-        let latest = list_sandboxes().into_iter().next();
-        let items: [(&str, Option<MenuScreen>, bool); 9] = [
-            ("NEW SANDBOX", Some(MenuScreen::NewSandbox), true),
-            ("CONTINUE", None, latest.is_some()),
-            ("LOAD SANDBOX", Some(MenuScreen::Load), true),
-            ("REAL UNIVERSE", None, true),
-            ("SCENARIOS", Some(MenuScreen::Scenarios), true),
-            ("OBJECT LAB", None, false),
-            ("SETTINGS", Some(MenuScreen::Settings), true),
-            ("CREDITS", Some(MenuScreen::Credits), true),
-            ("QUIT", None, true),
-        ];
-        for (label, screen, enabled) in items {
-            let selected = screen == Some(s.menu) && s.menu != MenuScreen::Home;
-            let r = nav_button(ui, label, selected, enabled);
-            let r = if label == "OBJECT LAB" { r.on_disabled_hover_text("Design and save object blueprints — milestone S3. Create objects inside any sandbox today.") } else { r };
-            let r = if label == "CONTINUE" { r.on_hover_text(latest.as_ref().map(|l| format!("{} · {}", l.manifest.name, l.manifest.sim_date)).unwrap_or_default()) } else { r };
-            if r.clicked() {
-                msg.0 = None;
-                match label {
-                    "CONTINUE" => {
-                        if let Some(l) = &latest {
-                            begin_open_sandbox(&mut commands, &mut next, l.manifest.clone(), None);
-                        }
-                    }
-                    "REAL UNIVERSE" => begin_reference(&mut commands, &mut next),
-                    "QUIT" => {
-                        exit.write(AppExit::Success);
-                    }
-                    _ => {
-                        if let Some(sc) = screen {
-                            s.menu = if s.menu == sc { MenuScreen::Home } else { sc };
-                            if sc == MenuScreen::Load {
-                                s.sandboxes = list_sandboxes();
-                                s.saves = list_saves();
-                            }
-                        }
-                    }
-                }
-            }
-            ui.add_space(2.0);
-        }
-        if let Some(m) = &msg.0 {
-            ui.add_space(16.0);
-            ui.colored_label(DANGER, m);
-        }
-        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-            ui.label(egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION"))).size(11.0).color(MUTED));
-            if let Some(l) = &latest {
-                ui.label(egui::RichText::new(format!("Last: {} — {}", l.manifest.name, ago(l.manifest.modified_unix))).size(11.0).color(MUTED));
-            }
-        });
-    });
-
-    if s.menu == MenuScreen::Home {
-        // First stop for newcomers: the guided tour.
-        egui::Area::new(egui::Id::new("tour_invite")).anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-40.0, -40.0)).show(ctx, |ui| {
-            let r = card(ui, false, |ui| {
-                ui.set_width(340.0);
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(super::icon::COMPASS).size(22.0).color(ACCENT));
-                    ui.vertical(|ui| {
-                        ui.label(egui::RichText::new("New here? Take the guided tour").size(15.0).strong().color(TEXT));
-                        ui.label(egui::RichText::new(super::tour::TOURS[0].blurb).size(11.5).color(MUTED));
-                    });
-                });
-            });
-            if r.on_hover_text("Start the tour").clicked() {
-                start_tour(&mut commands, &mut next, 0);
-            }
-        });
+    if s.menu == MenuScreen::Profiles {
+        super::profile_screen::screen(ctx, s, &mut workspace, now, t);
         return Ok(());
     }
 
-    // ── Content panel ──
-    egui::SidePanel::right("content").exact_width(700.0).resizable(false).frame(panel_frame()).show(ctx, |ui| {
-        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match s.menu {
-            MenuScreen::NewSandbox => new_sandbox(ui, s, &mut commands, &mut next),
-            MenuScreen::Load => load_screen(ui, s, &thumbs, &mut commands, &mut next),
-            MenuScreen::Scenarios => scenarios(ui, s, &mut commands, &mut next),
-            MenuScreen::Settings => {
-                settings_ui(ui, &mut settings);
-                ui.add_space(12.0);
-                if ui.button("Save settings").clicked() {
-                    settings.save();
+    let latest = list_sandboxes().into_iter().next();
+    egui::Area::new(egui::Id::new("home_head")).anchor(egui::Align2::LEFT_TOP, [56.0, 44.0]).show(ctx, |ui| {
+        brand::wordmark(ui, 30.0, t, 1.0);
+        ui.add_space(2.0);
+        ui.horizontal(|ui| {
+            ui.add_space(52.0);
+            ui.label(egui::RichText::new("a universe that remembers").size(13.0).italics().color(brand::EMBER));
+        });
+    });
+
+    if let Some(p) = s.profile.clone() {
+        egui::Area::new(egui::Id::new("home_profile")).anchor(egui::Align2::RIGHT_TOP, [-48.0, 44.0]).show(ctx, |ui| {
+            let r = ui
+                .with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let r = brand::avatar(ui, &p.initial(), p.color32(), 38.0);
+                    ui.add_space(4.0);
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                        ui.label(egui::RichText::new(&p.display_name).size(14.0).color(brand::INK));
+                        ui.label(brand::caption(super::profile_screen::level_name(p.level), brand::INK_DIM));
+                    });
+                    r
+                })
+                .inner;
+            if r.on_hover_text("Switch profile, create a new one, or change your name, guidance level and PIN").clicked() {
+                s.menu = MenuScreen::Profiles;
+            }
+        });
+    }
+
+    let items: [(&str, String, Option<HomeAction>, Option<MenuScreen>); 8] = [
+        ("Continue", latest.as_ref().map(|l| format!("Reopen {} at {}.", l.manifest.name, l.manifest.sim_date)).unwrap_or_else(|| "Nothing saved yet. Start a new sandbox first.".into()), latest.as_ref().map(|_| HomeAction::Continue), None),
+        ("New sandbox", "Start from a template: our Solar System, a habitable world, or a procedural system.".into(), Some(HomeAction::Screen(MenuScreen::NewSandbox)), Some(MenuScreen::NewSandbox)),
+        ("Library", "Open, duplicate, rename, delete or roll back your saved sandboxes.".into(), Some(HomeAction::Screen(MenuScreen::Load)), Some(MenuScreen::Load)),
+        ("Real universe", "Read-only observed data: JPL ephemerides, nearby Gaia stars, known exoplanets.".into(), Some(HomeAction::Reference), None),
+        ("Scenarios", "Guided tours and curated experiments, set up with the same tools you have.".into(), Some(HomeAction::Screen(MenuScreen::Scenarios)), Some(MenuScreen::Scenarios)),
+        ("Guided tour", "Three minutes: the real Solar System, then out past the Milky Way.".into(), Some(HomeAction::Tour), None),
+        ("Settings", "Graphics quality, interface scale, sound, units and the intro.".into(), Some(HomeAction::Screen(MenuScreen::Settings)), Some(MenuScreen::Settings)),
+        ("Credits", "Data sources, fonts and licences.".into(), Some(HomeAction::Screen(MenuScreen::Credits)), Some(MenuScreen::Credits)),
+    ];
+    let mut action = None;
+    egui::Area::new(egui::Id::new("home_menu")).anchor(egui::Align2::LEFT_TOP, [56.0, 170.0]).show(ctx, |ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        for (i, (label, desc, act, screen)) in items.into_iter().enumerate() {
+            let selected = screen.is_some_and(|sc| sc == s.menu);
+            if home_row(ui, i + 1, label, &desc, selected, act.is_some()).clicked() {
+                action = act;
+            }
+        }
+        ui.add_space(14.0);
+        if ui.add(egui::Label::new(egui::RichText::new("QUIT").font(brand::mono(11.0)).color(brand::INK_DIM).extra_letter_spacing(2.0)).sense(egui::Sense::click())).on_hover_text("Close Cosmogon").clicked() {
+            action = Some(HomeAction::Quit);
+        }
+        if let Some(m) = &msg.0 {
+            ui.add_space(12.0);
+            ui.colored_label(brand::SIGNAL, m);
+        }
+    });
+    egui::Area::new(egui::Id::new("home_foot")).anchor(egui::Align2::LEFT_BOTTOM, [56.0, -30.0]).show(ctx, |ui| {
+        let last = latest.as_ref().map(|l| format!("  ·  last opened {} {}", l.manifest.name, ago(l.manifest.modified_unix))).unwrap_or_default();
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        ui.label(brand::caption(&format!("v{}  ·  move the cursor to stir the fluid{last}", env!("CARGO_PKG_VERSION")), brand::INK_DIM.gamma_multiply(0.7)));
+    });
+
+    if let Some(a) = action {
+        msg.0 = None;
+        match a {
+            HomeAction::Continue => {
+                if let Some(l) = &latest {
+                    begin_open_sandbox(&mut commands, &mut next, l.manifest.clone(), None);
                 }
             }
-            MenuScreen::Credits => credits(ui),
-            MenuScreen::Home => {}
+            HomeAction::Reference => begin_reference(&mut commands, &mut next),
+            HomeAction::Tour => start_tour(&mut commands, &mut next, 0),
+            HomeAction::Quit => {
+                exit.write(AppExit::Success);
+            }
+            HomeAction::Screen(sc) => {
+                s.menu = if s.menu == sc { MenuScreen::Home } else { sc };
+                if sc == MenuScreen::Load {
+                    s.sandboxes = list_sandboxes();
+                    s.saves = list_saves();
+                }
+            }
+        }
+    }
+
+    // ── Content sheet: slides in from the right over the fluid ──
+    let open = s.menu != MenuScreen::Home;
+    let k = ctx.animate_bool_with_time(egui::Id::new("home_sheet"), open, 0.28);
+    if k <= 0.001 {
+        return Ok(());
+    }
+    if open {
+        s.last_sheet = s.menu;
+    }
+    let shown = s.last_sheet;
+    let screen = ctx.content_rect();
+    let width = 720.0_f32.min(screen.width() - 560.0).max(480.0);
+    let ease = 1.0 - (1.0 - k).powi(3);
+    let left = screen.right() - width * ease;
+    egui::Area::new(egui::Id::new("home_sheet_area")).fixed_pos(egui::pos2(left, screen.top())).constrain(false).order(egui::Order::Foreground).show(ctx, |ui| {
+        let rect = egui::Rect::from_min_size(egui::pos2(left, screen.top()), egui::vec2(width, screen.height()));
+        ui.painter().rect_filled(rect, 0.0, brand::GRAPHITE.gamma_multiply(0.97 * ease));
+        ui.painter().line_segment([rect.left_top(), rect.left_bottom()], egui::Stroke::new(1.0_f32, brand::EMBER.gamma_multiply(0.5 * ease)));
+        let inner = egui::Rect::from_min_max(rect.min + egui::vec2(40.0, 36.0), rect.max - egui::vec2(36.0, 24.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+            ui.set_clip_rect(rect);
+            let (n, crumb) = match shown {
+                MenuScreen::NewSandbox => (2, "new sandbox"),
+                MenuScreen::Load => (3, "library"),
+                MenuScreen::Scenarios => (5, "scenarios"),
+                MenuScreen::Settings => (7, "settings"),
+                MenuScreen::Credits => (8, "credits"),
+                _ => (0, ""),
+            };
+            ui.horizontal(|ui| {
+                ui.label(brand::caption(&format!("{n:02} / {crumb}"), brand::EMBER));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(egui::Label::new(egui::RichText::new(super::icon::X).size(16.0).color(brand::INK_DIM)).sense(egui::Sense::click())).on_hover_text("Close (Esc)").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        s.menu = MenuScreen::Home;
+                    }
+                });
+            });
+            ui.add_space(14.0);
+            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match shown {
+                MenuScreen::NewSandbox => new_sandbox(ui, s, &mut commands, &mut next),
+                MenuScreen::Load => load_screen(ui, s, &thumbs, &mut commands, &mut next),
+                MenuScreen::Scenarios => scenarios(ui, s, &mut commands, &mut next),
+                MenuScreen::Settings => {
+                    settings_ui(ui, &mut settings);
+                    ui.add_space(12.0);
+                    if ui.button("Save settings").clicked() {
+                        settings.save();
+                    }
+                }
+                MenuScreen::Credits => credits(ui),
+                MenuScreen::Home | MenuScreen::Profiles => {}
+            });
         });
     });
     Ok(())
@@ -609,7 +574,7 @@ fn load_screen(ui: &mut egui::Ui, s: &mut UiState, thumbs: &Thumbs, commands: &m
     let mut refresh = false;
     for e in s.sandboxes.clone() {
         let m = &e.manifest;
-        egui::Frame::new().fill(egui::Color32::from_rgb(13, 17, 27)).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(38, 46, 64))).corner_radius(8).inner_margin(12).show(ui, |ui| {
+        egui::Frame::new().fill(egui::Color32::from_rgb(15, 17, 22)).stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(34, 37, 46))).corner_radius(8).inner_margin(12).show(ui, |ui| {
             ui.set_width(620.0);
             ui.horizontal(|ui| {
                 let size = egui::vec2(176.0, 99.0);
@@ -619,7 +584,7 @@ fn load_screen(ui: &mut egui::Ui, s: &mut UiState, thumbs: &Thumbs, commands: &m
                     }
                     None => {
                         let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                        ui.painter().rect_filled(rect, 4.0, egui::Color32::from_rgb(20, 26, 40));
+                        ui.painter().rect_filled(rect, 4.0, egui::Color32::from_rgb(24, 27, 34));
                         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "no preview", egui::FontId::proportional(11.0), MUTED);
                     }
                 }
@@ -825,22 +790,62 @@ pub fn settings_ui(ui: &mut egui::Ui, settings: &mut UserSettings) {
     ui.label(egui::RichText::new("Graphics quality never changes simulation results.").size(11.0).color(MUTED));
 }
 
-pub fn generating(mut contexts: EguiContexts, pending: Option<Res<PendingUniverse>>, time: Res<Time>) -> Result {
+/// Loading: the fluid keeps moving, the mark orbits, an indeterminate ember bar sweeps (work
+/// on the generation thread reports no fraction, so we show none) and a real control tip rotates.
+pub fn generating(mut contexts: EguiContexts, pending: Option<Res<PendingUniverse>>, time: Res<Time>, mut fluid: ResMut<super::fluid::Fluid>, bindings: Res<crate::input::Bindings>) -> Result {
     let ctx = contexts.ctx_mut()?;
-    let label = pending.map(|p| p.label.clone()).unwrap_or_default();
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::from_rgba_unmultiplied(0, 0, 0, 150))).show(ctx, |ui| {
+    let (label, elapsed) = pending.map(|p| (p.label.clone(), p.started.elapsed().as_secs_f32())).unwrap_or_default();
+    loading_screen(ctx, &mut fluid, &time, &bindings, &label, elapsed);
+    // Rise out of the void instead of cutting from the menu.
+    brand::curtain(ctx, 1.0 - (elapsed / 0.45).min(1.0));
+    Ok(())
+}
+
+/// `--menu loading`: the loading screen drawn over the menu state, so `--capture` can see it.
+pub fn loading_preview(mut contexts: EguiContexts, time: Res<Time>, mut fluid: ResMut<super::fluid::Fluid>, bindings: Res<crate::input::Bindings>) -> Result {
+    let ctx = contexts.ctx_mut()?;
+    let elapsed = time.elapsed_secs();
+    loading_screen(ctx, &mut fluid, &time, &bindings, "Generating universe", elapsed);
+    Ok(())
+}
+
+fn loading_screen(ctx: &egui::Context, fluid: &mut super::fluid::Fluid, time: &Time, bindings: &crate::input::Bindings, label: &str, elapsed: f32) {
+    use crate::input::Action;
+    fluid.run(ctx, time.delta_secs(), 0.7);
+    let t = time.elapsed_secs();
+    let palette = if cfg!(target_os = "macos") { "\u{2318}K" } else { "Ctrl K" };
+    // Bracketed so single-character keys such as "." and "," read as keys, not punctuation.
+    let key = |a: Action| format!("[{}]", bindings.label(a));
+    let tips = [
+        format!("{} pauses time; {} and {} change its speed.", key(Action::Pause), key(Action::SpeedUp), key(Action::SpeedDown)),
+        format!("{} detaches the camera for free flight; {} flies back to what you selected.", key(Action::ToggleFlight), key(Action::OrbitSelection)),
+        format!("[{palette}] opens the command palette: every panel and action, by name."),
+        "The coloured tag beside a value says where it came from: measured, derived, modelled or procedural.".to_string(),
+        "The Guide tab in the top bar explains every workspace and opens it for you.".to_string(),
+        format!("{} saves a clean screenshot to Pictures/Cosmogon.", key(Action::Photo)),
+        format!("{} hides the interface so only the universe is left.", key(Action::HideInterface)),
+    ];
+    let tip = &tips[(t / 4.5) as usize % tips.len()];
+    let fade = { let k = (t / 4.5).fract(); (k / 0.12).min(1.0) * ((1.0 - k) / 0.12).min(1.0) };
+    egui::Area::new(egui::Id::new("loading")).anchor(egui::Align2::CENTER_CENTER, [0.0, -20.0]).show(ctx, |ui| {
         ui.vertical_centered(|ui| {
-            ui.add_space(ui.available_height() * 0.4);
-            ui.label(egui::RichText::new("COSMOGON").size(32.0).strong().extra_letter_spacing(10.0));
-            ui.add_space(14.0);
-            ui.add(egui::Spinner::new().size(26.0).color(ACCENT));
+            brand::wordmark(ui, 34.0, t * 2.2, 1.0);
+            ui.add_space(30.0);
+            ui.label(brand::caption(if label.is_empty() { "preparing" } else { label }, brand::INK));
             ui.add_space(12.0);
-            ui.label(egui::RichText::new(label).color(MUTED));
-            let dots = ".".repeat((time.elapsed_secs() * 2.0) as usize % 4);
-            ui.label(egui::RichText::new(format!("stars ignite, planets cool, chemistry begins{dots}")).size(11.5).color(MUTED).italics());
+            brand::progress(ui, 380.0, None, t);
+            ui.add_space(10.0);
+            ui.label(egui::RichText::new(format!("stars ignite, planets cool, chemistry begins  \u{00b7}  {elapsed:.1} s")).font(brand::mono(10.5)).color(brand::INK_DIM));
         });
     });
-    Ok(())
+    egui::Area::new(egui::Id::new("loading_tip")).anchor(egui::Align2::CENTER_BOTTOM, [0.0, -54.0]).show(ctx, |ui| {
+        ui.set_width(720.0);
+        ui.vertical_centered(|ui| {
+            ui.label(brand::caption("tip", brand::EMBER.gamma_multiply(fade)));
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new(tip).size(13.0).color(brand::INK.gamma_multiply(0.85 * fade)));
+        });
+    });
 }
 
 /// Manifest helper for the pause menu's "Save as" (a new sandbox from the current state).
