@@ -49,8 +49,13 @@ fn sample(p: vec3<f32>) -> vec4<f32> {
                 break;
             }
             // Two major arms (k even) and two weaker ones between them.
-            let strength = select(1.0, 0.45, k % 2 == 1);
-            let d = wrap_pi(theta - phi - f32(k) * 6.2831853 / arms);
+            let fk = f32(k);
+            // Real arms are not perfect log spirals: they wander, break into segments and
+            // fade. Without this a tilted disk reads as concentric rings.
+            let wander = 0.9 * vnoise(vec3<f32>(r * 0.00011, fk * 3.1, seed));
+            let segment = 0.35 + 0.8 * smoothstep(-0.25, 0.45, vnoise(vec3<f32>(r * 0.00026, fk * 5.7 + 1.0, seed * 0.7)));
+            let strength = select(1.0, 0.3 * (1.0 - smoothstep(0.35, 0.7, r / gal.shape.x)), k % 2 == 1) * segment;
+            let d = wrap_pi(theta - phi - fk * 6.2831853 / arms + wander);
             arm = max(arm, strength * exp(-d * d / 0.16));
             // Dust lanes sit on the inner (trailing) edge of each arm.
             let dd = wrap_pi(d + 0.22);
@@ -61,7 +66,8 @@ fn sample(p: vec3<f32>) -> vec4<f32> {
     let clump = vnoise(p * 0.0006 + vec3<f32>(seed)) * 0.5 + 0.5;
     let fine = vnoise(p * 0.004 + vec3<f32>(seed * 1.7)) * 0.5 + 0.5;
     let disk = exp(-r / hr) * exp(-z / th) * (1.0 - smoothstep(rmax * 0.75, rmax, r));
-    var young = disk * (0.06 + 2.2 * arm) * (0.6 + 0.8 * fine);
+    // Flocculent star clumps between the arms.
+    var young = disk * (0.06 + 0.22 * clump * clump + 2.2 * arm) * (0.6 + 0.8 * fine);
     if (irregular) {
         young = disk * (0.3 + 1.4 * clump * clump);
     }
