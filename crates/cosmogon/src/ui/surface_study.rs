@@ -43,7 +43,7 @@ fn mars(sim:&Sim) -> Option<(BodyRef,f64,mola::Dataset)> {
 }
 
 fn endpoint(ui:&mut egui::Ui,title:&str,point:&mut Point) {
-    ui.strong(title);
+    super::heading(ui,title);
     let old=point.landing_id.clone();
     egui::ComboBox::from_id_salt(title).selected_text(point.landing_id.as_deref().and_then(landing::find).map(|s|s.mission).unwrap_or("Custom coordinate")).show_ui(ui,|ui| {
         ui.selectable_value(&mut point.landing_id,None,"Custom coordinate");
