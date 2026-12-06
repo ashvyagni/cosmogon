@@ -12,8 +12,8 @@ pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut perf
         return Ok(());
     }
     let ctx = contexts.ctx_mut()?;
-    egui::Window::new("Performance").open(&mut ui_state.performance_open).default_pos([330.0, 76.0]).default_width(390.0).resizable(true).show(ctx, |ui| {
-        ui.label(egui::RichText::new("FRAME PACING").size(11.0).color(ACCENT));
+    super::brand::window(ctx, egui::Window::new("Performance").default_pos([330.0, 76.0]).default_width(390.0).resizable(true), "Performance", &mut ui_state.performance_open, |ui| {
+        super::heading(ui, "Frame pacing");
         ui.label(egui::RichText::new("Recent frames · measurements update four times a second").small().color(MUTED));
         if let Some(d) = &perf.frame_summary {
             egui::Grid::new("performance_summary").num_columns(2).spacing([20.0, 7.0]).show(ui, |ui| {
@@ -32,7 +32,7 @@ pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut perf
             if let Some(samples) = perf.report()["samples"].as_array() {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 55.0), egui::Sense::hover());
                 let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(17, 22, 33));
+                painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(15, 17, 22));
                 let scale = d.max.max(33.3) as f32;
                 let budget_y = rect.bottom() - rect.height() * 16.667 / scale;
                 painter.line_segment([egui::pos2(rect.left(), budget_y), egui::pos2(rect.right(), budget_y)], egui::Stroke::new(1.0_f32, MUTED.gamma_multiply(0.35)));
