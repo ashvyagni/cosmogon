@@ -302,8 +302,8 @@ pub fn panel(
         super::brand::tabs(ui,"habitat_tabs",&mut form.tab,&tabs,13.0);}
         ui.add_space(10.0);
         super::brand::settle(ui,"habitat_tab",form.tab);
-        if form.tab!=4 && form.tab!=7 && form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 {ui.label(egui::RichText::new("Experimental mass, power and heat budgets").strong());
-        ui.label(egui::RichText::new("NASA reference crew rates · user-assumed equipment · unvalidated field accuracy").small().color(ACCENT));}
+        if form.tab!=4 && form.tab!=7 && form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 {super::heading(ui,"Experimental mass, power and heat budgets");
+        ui.label(egui::RichText::new("NASA reference crew rates · user-assumed equipment · unvalidated field accuracy").small().color(MUTED));ui.add_space(4.0);}
         if sim.is_reference() {ui.colored_label(ACCENT,"Clone this reference world to a sandbox before building or configuring habitats.");}
         if form.tab!=7 && (form.tab!=4 || !sim.universe.habitats.is_empty() && (form.crop.pane!=5 || form.crop.supplies.pane==3)) {egui::ComboBox::from_id_salt("habitat-selection").selected_text(form.selected.and_then(|id|sim.universe.habitats.iter().find(|h|h.id==id)).map(|h|h.definition.name.as_str()).unwrap_or("No habitats in this world")).show_ui(ui,|ui| {
             for h in &sim.universe.habitats {ui.selectable_value(&mut form.selected,Some(h.id),format!("{} · #{}",h.definition.name,h.id));}
@@ -315,7 +315,7 @@ pub fn panel(
             super::greenhouse::panel(ui,&mut form.crop,&sim.universe,form.selected);
         } else if form.tab==11 && (form.crop_pane==3 || sim.universe.habitats.is_empty()) {
             ui.horizontal(|ui|{ui.selectable_value(&mut form.crop_pane,3,"New crop setup");if !sim.universe.habitats.is_empty(){ui.selectable_value(&mut form.crop_pane,0,"Installed readings");}});
-            ui.strong("New finite crop experiment");
+            super::heading(ui,"New finite crop experiment");
             ui.label("Creates original finite stocks and a pinned reference cycle on the selected solid world. Existing habitats receive no stock grant.");
             let body=match sim.selected {Some(Target::Body(r))=>Some(r),_=>None};
             let mut create_crop=false;
@@ -335,21 +335,22 @@ pub fn panel(
             ui.label("Other crew, battery and equipment inputs use the habitat preset. Import an advanced definition in Build & import for complete customization.");
             if create_crop {let mut d=form.crop_setup.clone();d.body=body.expect("available build target");edit=Some(Edit::CreateHabitat {definition:Box::new(d)});}
         } else if form.tab==2 || sim.universe.habitats.is_empty() {
+            super::heading(ui,"New habitat experiment");
             ui.label("Create a new experiment on the selected solid world. Initial stocks are finite; this does not construct a measured mission habitat.");
             let body=match sim.selected {Some(Target::Body(r))=>Some(r),_=>None};
             if let Some(r)=body {let b=sim.universe.body(r);ui.strong(format!("World: {}",b.name));
                 ui.text_edit_singleline(&mut form.name);number(ui,"Latitude north (°)",&mut form.latitude,-90.0,90.0);number(ui,"Longitude east (°)",&mut form.longitude,0.0,360.0);
-                ui.label("Preset: 4 reference people, 500 m³, 100 kg stored O₂, 200 kg water, 100 kg dry / 95 kg food water, 20 kWh battery half full. Equipment ratings are assumptions; edit them in Controls or import an advanced definition.");
+                ui.label(egui::RichText::new("Preset: 4 reference people, 500 m³, 100 kg stored O₂, 200 kg water, 100 kg dry / 95 kg food water, 20 kWh battery half full. Equipment ratings are assumptions; edit them in Controls or import an advanced definition.").small().color(MUTED));
                 if ui.add_enabled(!sim.is_reference() && b.exists() && b.kind.has_surface(),egui::Button::new("Build habitat experiment")).clicked() {let mut d=Definition::at(r,form.latitude,form.longitude);d.name=form.name.clone();edit=Some(Edit::CreateHabitat {definition:Box::new(d)});}
             } else {ui.label("Select a planet or moon with a solid surface to build.");}
-            ui.separator();ui.label("Import a habitat definition (model, body ID, coordinates, configuration and initial stocks). Failed imports preserve the world.");ui.text_edit_singleline(&mut form.import_path);
+            ui.add_space(6.0);super::heading(ui,"Import a definition");ui.label("Import a habitat definition (model, body ID, coordinates, configuration and initial stocks). Failed imports preserve the world.");ui.text_edit_singleline(&mut form.import_path);
             if ui.add_enabled(!sim.is_reference(),egui::Button::new("Build from definition")).clicked() {match Definition::read(std::path::Path::new(&form.import_path)) {Ok(d)=>edit=Some(Edit::CreateHabitat {definition:Box::new(d)}),Err(e)=>form.status=Some(e)}}
         } else if let Some(h)=form.selected.and_then(|id|sim.universe.habitats.iter().find(|h|h.id==id)) {
             let c=&h.config;let s=&h.state;let b=&h.budget;
-            ui.label(format!("#{} · world [{},{}] · {:.5}° N, {:.5}° E",h.id,h.definition.body.system,h.definition.body.body,h.definition.latitude_deg,h.definition.longitude_east_deg));
+            ui.label(egui::RichText::new(format!("#{} · world [{},{}] · {:.5}° N, {:.5}° E",h.id,h.definition.body.system,h.definition.body.body,h.definition.latitude_deg,h.definition.longitude_east_deg)).small().color(MUTED));
             match form.tab {
               0=>{
-                ui.label(format!("Fixed minute model · last interval {:.0} s · state {:.1} s behind world clock",b.seconds,sim.universe.time-h.last_time));
+                ui.label(egui::RichText::new(format!("Fixed minute model · last interval {:.0} s · state {:.1} s behind world clock",b.seconds,sim.universe.time-h.last_time)).small().color(MUTED));
                 ui.horizontal(|ui| {if ui.button("Run at 1 min/s").clicked() {clock=Some(true);}
                     if ui.button("Pause clock").clicked() {clock=Some(false);}
                     if ui.button("WHY this result").clicked() {form.tab=8;}
@@ -361,7 +362,7 @@ pub fn panel(
                 egui::Grid::new("habitat-budgets").num_columns(2).spacing([24.0,7.0]).striped(true).show(ui,|ui| {
                     for (label,value) in [
                         ("Cabin temperature",format!("{:.2} K",s.temperature_k)),("Total pressure",format!("{:.2} kPa",s.pressure_pa(c)/1000.0)),("Oxygen partial pressure",format!("{:.2} kPa",s.oxygen_pa(c)/1000.0)),("CO₂ partial pressure",format!("{:.2} Pa",s.co2_pa(c))),
-                        ("Battery",format!("{:.3} / {:.3} kWh",s.battery_j/3.6e6,c.battery_capacity_j/3.6e6)),("Power generated / served",format!("{:.1} / {:.1} W",b.generated_w,b.delivered_w)),("Unserved electrical demand",format!("{:.1} W",b.unserved_w)),("Stored oxygen",format!("{:.3} / {:.0} kg tank",s.oxygen_reserve_kg,c.oxygen_reserve_capacity_kg)),("Potable / wastewater",format!("{:.3} / {:.3} kg",s.potable_water_kg,s.wastewater_kg)),("Dry food / food water",format!("{:.3} / {:.3} kg",s.food_dry_kg,s.food_water_kg)),("Free tank space (O₂ · water · food · food water)",{let free=h.available_cargo();format!("{:.1} · {:.1} · {:.1} · {:.1} kg",free.oxygen_reserve_kg,free.potable_water_kg,free.food_dry_kg,free.food_water_kg)}),("Captured CO₂",format!("{:.3} / {:.3} kg",s.captured_co2_kg,c.capture_capacity_kg)),("Unserved nominal crew demand",format!("{:.3} person-hours",h.totals.unserved_person_seconds/3600.0))] {ui.label(label);ui.strong(value);ui.end_row();}
+                        ("Battery",format!("{:.3} / {:.3} kWh",s.battery_j/3.6e6,c.battery_capacity_j/3.6e6)),("Power generated / served",format!("{:.1} / {:.1} W",b.generated_w,b.delivered_w)),("Unserved electrical demand",format!("{:.1} W",b.unserved_w)),("Stored oxygen",format!("{:.3} / {:.0} kg tank",s.oxygen_reserve_kg,c.oxygen_reserve_capacity_kg)),("Potable / wastewater",format!("{:.3} / {:.3} kg",s.potable_water_kg,s.wastewater_kg)),("Dry food / food water",format!("{:.3} / {:.3} kg",s.food_dry_kg,s.food_water_kg)),("Free tank space (O₂ · water · food · food water)",{let free=h.available_cargo();format!("{:.1} · {:.1} · {:.1} · {:.1} kg",free.oxygen_reserve_kg,free.potable_water_kg,free.food_dry_kg,free.food_water_kg)}),("Captured CO₂",format!("{:.3} / {:.3} kg",s.captured_co2_kg,c.capture_capacity_kg)),("Unserved nominal crew demand",format!("{:.3} person-hours",h.totals.unserved_person_seconds/3600.0))] {ui.label(egui::RichText::new(label).color(MUTED));ui.label(egui::RichText::new(value).font(super::brand::mono(12.5)).color(super::TEXT));ui.end_row();}
                 });
                 if !h.receipts.is_empty() {
                     egui::CollapsingHeader::new(format!("Received cargo transfers ({})",h.receipts.len())).show(ui,|ui| {
@@ -448,7 +449,7 @@ pub fn panel(
                         ui.label(egui::RichText::new("Staged until Apply. Capacity below held material is refused; held material is never discarded.").small().color(MUTED));
                         ui.add_enabled_ui(!sim.is_reference(),|ui|super::habitat_settlement::controls(ui,&mut form.draft.construction,true));
                         ui.separator();
-                        ui.label(egui::RichText::new("Life-support calibration").strong());
+                        super::heading(ui,"Life-support calibration");
                         ui.add_enabled_ui(!sim.is_reference(),|ui|super::habitat_calibration::controls(ui,&mut form.draft.calibration,true));
                     } else if form.settlement_pane==0 {
                         let action=super::habitat_settlement::readings(ui,h,&sim.universe.habitats,!sim.is_reference(),&mut form.settlement);
