@@ -84,7 +84,7 @@ impl View {
         json!({"pending":self.task.is_some(),"export_pending":self.export_task.is_some(),"cancel_requested":self.cancel.load(Ordering::Relaxed),"request_source":self.source,"report_source":self.report_source,"progress":self.progress.lock().ok().and_then(|p|*p),"report":self.report,"status":self.status,"scope":"Request-time saved-design verification; no live-world edits or hardware-validation claim"})
     }
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, other_pending: bool) {
-        ui.strong("Recompute saved trajectories");
+        super::heading(ui, "Recompute saved trajectories");
         ui.label("Check every complete observation and initial/final world identity against a fresh run from the retained common state. Recorded results stay unchanged.");
         ui.horizontal(|ui| {
             if ui
@@ -134,10 +134,9 @@ impl View {
             egui::Grid::new("replay-branches")
                 .striped(true)
                 .show(ui, |ui| {
-                    ui.strong("Branch");
-                    ui.strong("Rows match");
-                    ui.strong("Initial / final world");
-                    ui.strong("Sources");
+                    for col in ["Branch", "Rows match", "Initial / final world", "Sources"] {
+                        ui.label(super::brand::caption(col, MUTED));
+                    }
                     ui.end_row();
                     if let Some(branches) = report["branches"].as_array() {
                         for b in branches {
