@@ -75,7 +75,7 @@ fn chart(ui: &mut egui::Ui, f: &Forecast, selected: &mut usize, metric: usize) {
         return;
     }
     let painter = ui.painter_at(rect);
-    painter.rect_filled(plot, 4.0, egui::Color32::from_rgb(11, 15, 24));
+    painter.rect_filled(plot, 4.0, egui::Color32::from_rgb(11, 12, 16));
     for n in 0..=3 {
         let y = plot.bottom() - plot.height() * n as f32 / 3.0;
         painter.line_segment(
