@@ -771,9 +771,13 @@ fn update_planet_materials(
             m.u.ring_normal = ring_normal;
             m.u.orient = Vec4::new(q.x, q.y, q.z, q.w);
             m.u.occluders = occ;
+            let storms = match &look.style {
+                Style::Giant(g) => g.turbulence,
+                _ => 0.0,
+            };
             m.u.heat = match body.melt {
-                Some(melt) => Vec4::new(melt.glow(t) as f32, melt.temperature(t) as f32, 0.0, 0.0),
-                None => Vec4::ZERO,
+                Some(melt) => Vec4::new(melt.glow(t) as f32, melt.temperature(t) as f32, storms, 0.0),
+                None => Vec4::new(0.0, 0.0, storms, 0.0),
             };
         }
         for child in children.into_iter().flat_map(|c| c.iter()) {

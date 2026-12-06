@@ -31,7 +31,7 @@ struct PlanetUniform {
     ring_normal: vec4<f32>,
     // Quaternion rotating world-frame offsets into the body's own (spinning) frame
     orient: vec4<f32>,
-    // x: molten glow 0..1, y: melt temperature (K)
+    // x: molten glow 0..1, y: melt temperature (K), z: giant storm activity 0..1
     heat: vec4<f32>,
     // Shadow-casting moons: xyz offset / R, w: radius / R (0 = unused)
     occluders: array<vec4<f32>, 4>,
@@ -94,14 +94,21 @@ fn jet_at(lat: f32, seed: f32) -> f32 {
 
 // `u0` is the unsheared longitude: each storm drifts with the jet at its own latitude as a
 // whole, instead of being smeared by the latitude-dependent band shear.
-fn storms(base_in: vec3<f32>, u0: f32, v: f32, seed: f32, flow: f32) -> vec3<f32> {
+// `activity` is the world's band turbulence: Jupiter 1 gets a red spot, Saturn and Neptune
+// only faint pale ovals, near-featureless Uranus none.
+fn storms(base_in: vec3<f32>, u0: f32, v: f32, seed: f32, flow: f32, activity: f32) -> vec3<f32> {
     var base = base_in;
+    if (activity < 0.2) {
+        return base;
+    }
+    let red = activity > 0.7;
+    let strength = clamp(activity * 1.3, 0.0, 1.0);
     let count = 1 + i32(rand1(seed * 3.7) * 3.0);
     for (var i = 0; i < count; i++) {
         let fi = f32(i);
         let su = rand1(seed * 1.31 + fi * 17.17);
         let sv = 0.5 + (rand1(seed * 2.17 + fi * 7.91) - 0.5) * 0.42;
-        let size = select(mix(0.018, 0.032, rand1(seed + fi * 5.3)), mix(0.035, 0.055, rand1(seed * 0.7)), i == 0);
+        let size = select(mix(0.018, 0.032, rand1(seed + fi * 5.3)), mix(0.035, 0.055, rand1(seed * 0.7)), i == 0 && red);
         var du = u0 + jet_at(1.5707963 - sv * 3.1415927, seed) * flow - su;
         du = du - round(du);
         let stretch = 2.2 / max(sin(sv * 3.1415927), 0.2);
@@ -111,10 +118,10 @@ fn storms(base_in: vec3<f32>, u0: f32, v: f32, seed: f32, flow: f32) -> vec3<f32
             let swirl = vnoise(vec3<f32>(cos(ang) * 2.5, sin(ang) * 2.5, e * 2.0 + seed));
             let core = 1.0 - smoothstep(0.55, 1.0, e);
             let collar = smoothstep(0.75, 1.0, e) * (1.0 - smoothstep(1.0, 1.5, e));
-            let tint = select(vec3<f32>(1.0, 0.98, 0.95), base * vec3<f32>(1.2, 0.68, 0.5), i == 0);
-            base = mix(base, tint * (0.9 + 0.16 * swirl), core * select(0.6, 0.9, i == 0));
+            let tint = select(vec3<f32>(1.0, 0.98, 0.95), base * vec3<f32>(1.2, 0.68, 0.5), i == 0 && red);
+            base = mix(base, tint * (0.9 + 0.16 * swirl), core * select(0.6, 0.9, i == 0 && red) * strength);
             // Ovals are outlined by a darker, turbulent wake where they shear the band.
-            base = mix(base, base * vec3<f32>(0.62, 0.55, 0.5), collar * (0.55 + 0.25 * swirl));
+            base = mix(base, base * vec3<f32>(0.62, 0.55, 0.5), collar * (0.55 + 0.25 * swirl) * strength * strength);
         }
     }
     return base;
@@ -169,7 +176,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // Richer belts and zones than the baked map alone.
         let lum = dot(base, vec3<f32>(0.3, 0.59, 0.11));
         base = clamp((mix(vec3<f32>(lum), base, 1.45) - vec3<f32>(0.6)) * 1.2 + vec3<f32>(0.6), vec3<f32>(0.0), vec3<f32>(1.0));
-        base = storms(base, in.uv.x, uv.y, seed, planet.look.z);
+        base = storms(base, in.uv.x, uv.y, seed, planet.look.z, planet.heat.z);
     }
     let cloud_uv = vec2<f32>(fract(uv.x + planet.params.x), uv.y);
     // Clouds burn off over a molten surface.
