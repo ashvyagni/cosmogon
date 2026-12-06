@@ -223,8 +223,6 @@ pub fn presence(ctx: &egui::Context, id: &str, open: bool, secs: f32) -> f32 {
 /// whether the scrim was clicked (callers treat that as "close").
 pub fn dialog<R>(ctx: &egui::Context, id: &str, k: f32, anchor: egui::Align2, offset: Vec2, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> (R, bool) {
     let area = egui::Modal::default_area(egui::Id::new((id, "dialog"))).anchor(anchor, offset + Vec2::new(0.0, 14.0 * (1.0 - k)));
-    // Above the shell's other foreground areas (the tool dock), however they were last stacked.
-    ctx.move_to_top(area.layer());
     let frame = egui::Frame::new()
         .fill(GRAPHITE.gamma_multiply(k))
         .stroke(Stroke::new(1.0_f32, LINE.gamma_multiply(k)))
