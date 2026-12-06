@@ -495,7 +495,8 @@ fn apply_theme(mut contexts: EguiContexts, mut done: Local<Option<f32>>, setting
     ws.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
     ws.noninteractive.bg_fill = GRAPHITE;
     ws.noninteractive.weak_bg_fill = GRAPHITE;
-    ws.inactive.bg_fill = GRAPHITE_UP;
+    // Also the slider rail and checkbox well, so both read against the glass.
+    ws.inactive.bg_fill = egui::Color32::from_rgb(40, 44, 54);
     ws.inactive.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 6);
     ws.inactive.bg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(58, 62, 73));
     ws.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
