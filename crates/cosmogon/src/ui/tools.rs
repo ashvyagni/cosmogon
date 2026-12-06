@@ -216,7 +216,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
             }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
-                if ui.add(egui::Button::new(egui::RichText::new("Add to sandbox").strong()).fill(egui::Color32::from_rgb(90, 66, 24))).clicked() {
+                if super::brand::primary_button(ui, "Add to sandbox").clicked() {
                     act = Act::Create;
                 }
                 ui.label(egui::RichText::new("The simulation pauses so you can inspect it before pressing play.").size(10.5).color(MUTED));
@@ -312,7 +312,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
                 }
             }
             ui.add_space(6.0);
-            if ui.add(egui::Button::new(egui::RichText::new("Release").strong()).fill(egui::Color32::from_rgb(110, 50, 30))).clicked() {
+            if super::brand::primary_button(ui, "Release").clicked() {
                 act = Act::Launch;
             }
         });
@@ -626,10 +626,10 @@ fn name_dialog(ctx: &egui::Context, id: &str, k: f32, caption: &str, title: &str
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let ok = !name.trim().is_empty();
-                if ui.add_enabled(ok, egui::Button::new(egui::RichText::new(action).strong().color(egui::Color32::from_rgb(20, 14, 4))).fill(brand::EMBER).min_size(egui::vec2(130.0, 32.0))).clicked() || (ok && enter) {
+                if ui.add_enabled_ui(ok, |ui| brand::primary_button(ui, action)).inner.clicked() || (ok && enter) {
                     done = true;
                 }
-                if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(80.0, 32.0))).clicked() {
+                if ui.add(egui::Button::new("Cancel").min_size(egui::vec2(80.0, 30.0))).clicked() {
                     cancel = true;
                 }
             });
