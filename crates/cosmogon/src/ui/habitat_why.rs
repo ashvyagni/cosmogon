@@ -30,11 +30,7 @@ impl View {
     }
     pub fn show(&mut self, ui: &mut egui::Ui, h: &Habitat, world_time: f64, paused: bool) {
         let d = why::explain(h);
-        ui.label(
-            egui::RichText::new("WHY · trace this habitat result")
-                .strong()
-                .color(ACCENT),
-        );
+        super::heading(ui, "WHY · trace this habitat result");
         ui.label(format!(
             "Completed {:.3} s interval · end {:.3} s · world {:.3} s",
             d.interval_s, d.interval_end_s, world_time
@@ -71,9 +67,9 @@ impl View {
                         .spacing([16.0, 5.0])
                         .striped(true)
                         .show(ui, |ui| {
-                            ui.strong("Power priority");
-                            ui.strong("Requested W");
-                            ui.strong("Served W");
+                            for col in ["Power priority", "Requested W", "Served W"] {
+                                ui.label(super::brand::caption(col, MUTED));
+                            }
                             ui.end_row();
                             for a in &d.allocations {
                                 ui.label(a.label).on_hover_text(a.evidence);
