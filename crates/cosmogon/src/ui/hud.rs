@@ -70,6 +70,8 @@ pub fn keyboard(mut contexts: EguiContexts, keys: Res<ButtonInput<KeyCode>>, mut
             ui.create_open = false;
         } else if ui.guide_open {
             ui.guide_open = false;
+        } else if ui.clone_dialog.is_some() || ui.save_as_dialog.is_some() {
+            // The dialog closes itself on Escape; don't also open the menu behind it.
         } else {
             ui.pause_menu = !ui.pause_menu;
         }
@@ -497,7 +499,7 @@ pub fn overlays_windows(
         let live = ui_state.pause_menu;
         let mut close = false;
         let reference = sim.is_reference();
-        let (_, scrim) = brand::dialog(ctx, "pause_menu", k, egui::Align2::CENTER_CENTER, egui::Vec2::ZERO, 760.0, |ui| {
+        let (_, scrim) = brand::dialog(ctx, "pause_menu", k, egui::Align2::CENTER_CENTER, egui::Vec2::ZERO, 760.0_f32.min(ctx.content_rect().width() - 80.0), |ui| {
             if !live {
                 ui.disable();
             }
