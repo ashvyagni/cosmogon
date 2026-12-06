@@ -30,10 +30,10 @@ pub fn controls(ui: &mut egui::Ui, equipment: &mut Option<electrolysis::Config>,
     }
 }
 pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
-    ui.strong("Water + electricity → stored oxygen + hydrogen");
+    super::heading(ui, "Water + electricity → stored oxygen + hydrogen");
     ui.label(
         egui::RichText::new("Finite resources · NIST reference chemistry · user-assumed equipment")
-            .color(ACCENT),
+            .small().color(MUTED),
     );
     ui.label(format!(
         "Held oxygen reserve {:.4} kg · isolated hydrogen {:.6} kg",
@@ -78,8 +78,8 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
                         format!("{:.3} kJ", b.waste_heat_j / 1000.0),
                     ),
                 ] {
-                    ui.label(label);
-                    ui.strong(value);
+                    ui.label(egui::RichText::new(label).color(MUTED));
+                    ui.label(egui::RichText::new(value).color(super::TEXT));
                     ui.end_row();
                 }
             });

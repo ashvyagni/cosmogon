@@ -1,5 +1,5 @@
 //! Native controls expose actual installed material separately from planning forecasts.
-use super::{habitat::number, ACCENT, MUTED};
+use super::{habitat::number, MUTED};
 use bevy_egui::egui;
 use cosmogon_sim::{crop_process, habitat::Habitat};
 pub enum Action {
@@ -15,13 +15,13 @@ pub fn readings(
     staged_nutrient: &mut f64,
     store_kg: &mut f64,
 ) -> Option<Action> {
-    ui.strong("Finite installed crop cycle");
+    super::heading(ui, "Finite installed crop cycle");
     ui.label(
         egui::RichText::new(
             "Actual modelled transfers · assumed maintained chamber · no biological calibration",
         )
         .small()
-        .color(ACCENT),
+        .color(MUTED),
     );
     let Some(s) = &h.state.crop else {
         ui.label("No crop is installed in this habitat. Install one explicitly; the installation grants only its declared nutrient charge and no other stock.");
@@ -176,8 +176,8 @@ pub fn readings(
                     format!("{:.6} MJ", s.chemical_energy_j() / 1e6),
                 ),
             ] {
-                ui.label(label);
-                ui.strong(value);
+                ui.label(egui::RichText::new(label).color(MUTED));
+                ui.label(egui::RichText::new(value).color(super::TEXT));
                 ui.end_row();
             }
         });
@@ -270,7 +270,7 @@ pub fn controls(
     }
 }
 pub fn model(ui: &mut egui::Ui) {
-    ui.strong("Maintained reference process, with finite physical transfers");
+    super::heading(ui, "Maintained reference process, with finite physical transfers");
     ui.label("One original 30-day low-light lettuce reference. Supported production progress advances during fully powered 16-hour light periods of each 24-hour terrestrial day. Missing inputs, storage or sufficient phase/chemical energy bound progress.");
     ui.label(crop_process::LIMITS);
     ui.hyperlink_to(

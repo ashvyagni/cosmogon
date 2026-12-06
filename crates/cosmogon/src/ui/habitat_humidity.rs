@@ -69,10 +69,10 @@ pub fn leak_controls(ui: &mut egui::Ui, equipment: &mut Option<cosmogon_sim::hab
     }
 }
 pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
-    ui.strong("Finite cabin vapor → isolated condensate");
+    super::heading(ui, "Finite cabin vapor → isolated condensate");
     ui.label(
         egui::RichText::new("NIST water data · assumed moisture partition and equipment")
-            .color(ACCENT),
+            .small().color(MUTED),
     );
     if !h.uses_moisture() {
         ui.label("Moisture tracking is not enabled; legacy immediate collection remains. No humidity observation is available.");
@@ -133,8 +133,8 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
                         ),
                     ),
                 ] {
-                    ui.label(label);
-                    ui.strong(value);
+                    ui.label(egui::RichText::new(label).color(MUTED));
+                    ui.label(egui::RichText::new(value).color(super::TEXT));
                     ui.end_row();
                 }
             });
@@ -145,7 +145,7 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
         ui.label("No completed active moisture interval; flow observations unavailable.");
     }
     if h.uses_wall() {
-        ui.strong("Passive wall condensation / evaporation");
+        super::heading(ui, "Passive wall condensation / evaporation");
         ui.label(format!(
             "Wall film {:.5} kg · cumulative net {:.5} kg · film capacity {:.2} kg",
             s.wall_liquid_kg,
@@ -171,7 +171,7 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
         ui.label("Lumped surface mass transfer toward saturation at the coupled wall temperature; held film has no recycling path. No ice, fogging or drips.");
     }
     if h.uses_leak() {
-        ui.strong("Nominal structural leak");
+        super::heading(ui, "Nominal structural leak");
         let leaked = h.totals.leaked_gas.unwrap_or_default();
         ui.label(format!(
             "Cumulative leaked {:.5} kg (O₂ {:.5} · N₂ {:.5} · CO₂ {:.5} · vapor {:.5})",
@@ -204,7 +204,8 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
 }
 
 pub fn model(ui: &mut egui::Ui) {
-    ui.strong("Finite moisture · source equations and explicit assumptions");
+    super::heading(ui, "Finite moisture");
+    ui.label(egui::RichText::new("Source equations and explicit assumptions").small().color(MUTED));
     ui.label("pᵥ = Mᵥ R T / (molar mass × cabin volume); RH = pᵥ / pₛₐₜ.");
     ui.label("NIST: log₁₀(P bar) = 5.40221 − 1838.675 / (T K − 31.737).");
     ui.label("Liquid-water fit used only 273.15–303 K. Outside this domain, RH and condensation control are unavailable; stored vapor remains.");

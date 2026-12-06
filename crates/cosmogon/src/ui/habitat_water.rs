@@ -28,10 +28,10 @@ pub fn controls(ui: &mut egui::Ui, equipment: &mut Option<sabatier::Config>, exp
     }
 }
 pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
-    ui.strong("Captured CO₂ + hydrogen → methane + raw water");
+    super::heading(ui, "Captured CO₂ + hydrogen → methane + raw water");
     ui.label(
         egui::RichText::new("Finite stores · NIST reference chemistry · assumed process hardware")
-            .color(ACCENT),
+            .small().color(MUTED),
     );
     ui.label(format!(
         "Held methane {:.6} kg · raw liquid {:.6} kg",
@@ -85,8 +85,8 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
                         format!("{:.3} kJ", b.total_heat_j / 1000.0),
                     ),
                 ] {
-                    ui.label(label);
-                    ui.strong(value);
+                    ui.label(egui::RichText::new(label).color(MUTED));
+                    ui.label(egui::RichText::new(value).color(super::TEXT));
                     ui.end_row();
                 }
             });

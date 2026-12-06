@@ -1,5 +1,5 @@
 //! Native controls observe the shared scheduled wear model and stage ordinary edits.
-use super::{ACCENT, MUTED};
+use super::MUTED;
 use bevy_egui::egui;
 use cosmogon_sim::{
     habitat::Habitat,
@@ -103,10 +103,10 @@ pub fn controls(ui: &mut egui::Ui, equipment: &mut Option<MaintenanceConfig>, ex
 }
 
 pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
-    ui.strong("Scheduled equipment wear and maintenance");
+    super::heading(ui, "Scheduled equipment wear and maintenance");
     ui.label(
         egui::RichText::new("Authored wear and repair rates · capacity calibration · ordinary bus power")
-            .color(ACCENT),
+            .small().color(MUTED),
     );
     if !h.uses_maintenance() {
         ui.label("Scheduled maintenance is not enabled; installed equipment stays at rated capacity indefinitely. No maintenance observation is available.");
@@ -130,7 +130,7 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
         100.0 * worst
     ));
     if let Some(s) = &h.state.maintenance {
-        ui.strong("Held condition and cycle position");
+        super::heading(ui, "Held condition and cycle position");
         egui::Grid::new("maintenance-state")
             .striped(true)
             .show(ui, |ui| {
@@ -203,7 +203,8 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
 }
 
 pub fn model(ui: &mut egui::Ui) {
-    ui.strong("Scheduled equipment wear and maintenance · source equations and explicit assumptions");
+    super::heading(ui, "Scheduled equipment wear and maintenance");
+    ui.label(egui::RichText::new("Source equations and explicit assumptions").small().color(MUTED));
     ui.label("condition(t+dt) = clamp(condition(t) − wear · served · op_h + repair · maint_h, 0, 1); effective scale = capacity_calibration · condition.");
     ui.label("Cycle = interval + duration; each simulation interval intersects [cycle, cycle+dt) with the operating and maintenance phases exactly, including wrap-around.");
     ui.label("Process capture, rated production, heater limit and radiator rejection multiply by the component scale. A maintenance window requests only maintenance power and produces nothing.");

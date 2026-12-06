@@ -1,7 +1,7 @@
 //! Native settlement pane: staged construction configuration plus conserved
 //! same-body stock logistics. All state stays in the engine; controls only
 //! stage ordinary edits.
-use super::{ACCENT, MUTED};
+use super::MUTED;
 use bevy_egui::egui;
 use cosmogon_sim::{
     habitat::{Habitat, STOCK_TRANSFER_MODEL},
@@ -92,10 +92,10 @@ pub fn readings(
     can_edit: bool,
     logistics: &mut Logistics,
 ) -> Option<Action> {
-    ui.strong("Finite settlement construction and logistics");
+    super::heading(ui, "Finite settlement construction and logistics");
     ui.label(
         egui::RichText::new("Held material · authored build rates · conserved same-body stock transfer")
-            .color(ACCENT),
+            .small().color(MUTED),
     );
     let mut action = None;
     if h.uses_construction() {
@@ -148,8 +148,7 @@ pub fn readings(
         ui.label("Cabin construction is not enabled. Enable it in Settings, then supply finite material below; nothing is granted without an explicit charge.");
     }
     if can_edit {
-        ui.separator();
-        ui.strong("Author explicit material supply");
+        super::heading(ui, "Author explicit material supply");
         super::habitat::number(
             ui,
             "Supply charge (kg)",
@@ -162,8 +161,7 @@ pub fn readings(
                 requested_kg: logistics.supply_kg,
             });
         }
-        ui.separator();
-        ui.strong("Transfer supply stocks between habitats (same body)");
+        super::heading(ui, "Transfer supply stocks between habitats (same body)");
         egui::ComboBox::from_id_salt("stock-transfer-from")
             .selected_text(
                 logistics
@@ -238,7 +236,8 @@ pub fn readings(
 }
 
 pub fn model(ui: &mut egui::Ui) {
-    ui.strong("Settlement construction and logistics · source equations and explicit assumptions");
+    super::heading(ui, "Settlement construction and logistics");
+    ui.label(egui::RichText::new("Source equations and explicit assumptions").small().color(MUTED));
     ui.label(format!(
         "consumed = min(held material, build_rate · dt · served); volume += consumed · volume_per_kg; model {CONSTRUCTION_MODEL}."
     ));

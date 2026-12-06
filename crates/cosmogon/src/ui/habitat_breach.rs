@@ -124,8 +124,8 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
                     ),
                 ]);
                 for (label, value) in rows {
-                    ui.label(label);
-                    ui.strong(value);
+                    ui.label(egui::RichText::new(label).color(MUTED));
+                    ui.label(egui::RichText::new(value).color(super::TEXT));
                     ui.end_row();
                 }
             });
@@ -146,7 +146,7 @@ pub fn readings(ui: &mut egui::Ui, h: &Habitat) {
     ui.label(egui::RichText::new("Crew/process/thermal minute runs before the breach substep. Equivalent cooling is not full gas enthalpy. Numerical identities do not establish field accuracy. WHY and complete study exports retain components, source pins and model limits.").small().color(MUTED));
 }
 pub fn model(ui: &mut egui::Ui) {
-    ui.strong("Pressure-driven finite cabin breach flow");
+    super::heading(ui, "Pressure-driven finite cabin breach flow");
     ui.label("p = n R T / V; Rmix = R n / gas mass. Flow becomes choked below (2/(γ+1))^(γ/(γ−1)); above that ratio the subcritical law follows receiver/cabin pressure.");
     ui.label("O₂, N₂, CO₂ and vapor leave in actual well-mixed proportions. Reserve O₂, isolated H₂/methane and liquids remain. Escaped mass belongs to an outside ledger, unavailable for cabin reuse.");
     ui.label("Opt-in inward flow (receiver above cabin) adds assumed dry air (21% O₂ / 79% N₂ by mole, no vapor or CO₂) at the authored receiver temperature, with no reservoir depletion; imported enthalpy is reported as negative outflow enthalpy so the energy identity closes.");
