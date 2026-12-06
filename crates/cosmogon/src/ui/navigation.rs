@@ -19,7 +19,7 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut rig: Re
         super::brand::settle(ui, "camera_tab", state.camera_tab);
         match state.camera_tab {
             0 => {
-                ui.label(egui::RichText::new(if rig.surface_anchor.as_ref().is_some_and(|a|a.tracked) { "SURFACE TRACKING" } else if rig.free.is_some() { "FREE FLIGHT" } else { "ORBIT & TRACK" }).color(ACCENT).strong());
+                super::heading(ui, if rig.surface_anchor.as_ref().is_some_and(|a|a.tracked) { "SURFACE TRACKING" } else if rig.free.is_some() { "FREE FLIGHT" } else { "ORBIT & TRACK" });
                 ui.horizontal(|ui| {
                     if ui.add_enabled(rig.free.is_none(), egui::Button::new(format!("Detach camera ({})",bindings.label(Action::ToggleFlight)))).clicked() { rig.detach(); }
                     if ui.button(format!("Orbit selection ({})",bindings.label(Action::OrbitSelection))).clicked() {
@@ -52,7 +52,7 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut rig: Re
                 if ui.button("Save camera preferences").clicked() { settings.camera.sanitize(); sim.status = Some((match settings.try_save() { Ok(()) => "Camera preferences saved".into(), Err(e) => format!("Could not save preferences: {e}") }, time.elapsed_secs_f64())); }
             }
             1 => {
-                ui.label(egui::RichText::new("PRESENTATION ONLY").color(ACCENT).strong());
+                super::heading(ui, "PRESENTATION ONLY");
                 ui.label(egui::RichText::new("These controls change the image. Stellar output, climate and solar power are unchanged.").small().color(MUTED));
                 ui.add_space(7.0);
                 ui.add(egui::Slider::new(&mut settings.presentation.fov_deg, 10.0..=110.0).text("Vertical field of view (°)"));
@@ -73,7 +73,7 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut rig: Re
             4 => super::input::show(ui,&mut bindings),
             3 => super::cinematic::show(ui,&mut paths,&sim,&mut rig,&mut settings.presentation,&views),
             _ => {
-                ui.label(egui::RichText::new("SAVED VIEWPOINTS").color(ACCENT).strong());
+                super::heading(ui, "SAVED VIEWPOINTS");
                 ui.label(egui::RichText::new("Position, orientation and lens for this universe. Surface views can follow body spin and motion; other views restore relative to their reference object. Time is never rewound.").small().color(MUTED));
                 ui.horizontal(|ui| {
                     ui.add(egui::TextEdit::singleline(&mut state.viewpoint_name).hint_text("Name this view").desired_width(235.0));

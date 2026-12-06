@@ -37,7 +37,7 @@ fn routing(ui: &mut egui::Ui, settings: &mut UserSettings) {
     ui.label(egui::RichText::new("Priority 1–5 comes from the simulation; 5 is a milestone. The threshold applies to popup, sound and pause. Inbox can retain lower-priority events.").small().color(MUTED));
     ui.add_space(8.0);
     egui::Grid::new("alert_routes").striped(true).spacing([10.0, 10.0]).show(ui, |ui| {
-        for label in ["Category", "Inbox", "Popup", "Sound", "Pause", "Min. priority"] { ui.label(egui::RichText::new(label).color(ACCENT)); } ui.end_row();
+        for label in ["Category", "Inbox", "Popup", "Sound", "Pause", "Min. priority"] { ui.label(super::brand::caption(label, MUTED)); } ui.end_row();
         for rule in &mut settings.notifications.rules {
             ui.label(rule.category.label());
             ui.checkbox(&mut rule.center, ""); ui.checkbox(&mut rule.popup, "");
