@@ -60,9 +60,10 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut notices
     let ctx = contexts.ctx_mut()?;
     let mut open = state.alerts_open;
     let height=(ctx.available_rect().height()-150.0).max(240.0);
-    egui::Window::new("Sound & Alerts").open(&mut open).default_pos([325.0, 75.0]).default_width(600.0).max_height(height).show(ctx, |ui| {
-        ui.horizontal(|ui| { ui.selectable_value(&mut state.alerts_tab, 0, "Inbox"); ui.selectable_value(&mut state.alerts_tab, 1, "Sound"); ui.selectable_value(&mut state.alerts_tab, 2, "Routing"); });
-        ui.separator();
+    super::brand::window(ctx, egui::Window::new("Sound & Alerts").default_pos([325.0, 75.0]).default_width(600.0).max_height(height), "Sound & Alerts", &mut open, |ui| {
+        super::brand::tabs(ui, "alerts_tabs", &mut state.alerts_tab, &[(0, "Inbox", ""), (1, "Sound", ""), (2, "Routing", "")], 13.5);
+        ui.add_space(10.0);
+        super::brand::settle(ui, "alerts_tab", state.alerts_tab);
         match state.alerts_tab {
             1 => {
                 ui.horizontal(|ui| {ui.selectable_value(&mut environment.equipment_view,false,"Mix & alerts");ui.selectable_value(&mut environment.equipment_view,true,"Habitat equipment");});
