@@ -61,7 +61,7 @@ fn graph(ui:&mut egui::Ui,section:&Section,cursor:&mut usize) {
     ui.label(egui::RichText::new("Height above areoid (m) vs distance on the reference sphere (km)").small().color(MUTED));
     let (rect,response)=ui.allocate_exact_size(egui::vec2(ui.available_width(),185.0),egui::Sense::click_and_drag());
     let plot=rect.shrink2(egui::vec2(8.0,18.0));let painter=ui.painter_at(rect);
-    painter.rect_filled(rect,4.0,egui::Color32::from_rgb(9,13,23));
+    painter.rect_filled(rect,4.0,egui::Color32::from_rgb(11, 12, 16));
     let minimum=section.sampled_minimum_height_m;let maximum=section.sampled_maximum_height_m;
     let span=(maximum-minimum).max(2.0);let low=minimum-span*0.05;let range=span*1.1;
     let at=|i:usize| {let row=&section.rows[i];egui::pos2(plot.left()+(row.distance_m/section.total_distance_m.max(1.0)) as f32*plot.width(),plot.bottom()-((row.reading.height_above_areoid_m-low)/range) as f32*plot.height())};
@@ -100,12 +100,11 @@ pub fn panel(mut contexts:EguiContexts,mut state:ResMut<UiState>,mut study:ResMu
         match study.definition.calculate() {Ok(section)=>study.section=Some(section),Err(e)=>study.status=Some(e)}
     }
     let max_height=(ctx.available_rect().height()-155.0).max(260.0);
-    egui::Window::new("Mars terrain section").open(&mut open).default_pos([340.0,82.0]).default_width(520.0).show(ctx,|ui| {
+    super::brand::window(ctx, egui::Window::new("Mars terrain section").default_pos([340.0,82.0]).default_width(520.0), "Mars terrain section", &mut open, |ui| {
       egui::ScrollArea::vertical().max_height(max_height).show(ui,|ui| {
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut study.map_view,false,"Graph view");
-            ui.selectable_value(&mut study.map_view,true,"Map view");
-        });
+        super::brand::tabs(ui, "section_tabs", &mut study.map_view, &[(false, "Graph view", ""), (true, "Map view", "")], 13.5);
+        ui.add_space(10.0);
+        super::brand::settle(ui, "section_view", study.map_view);
         if study.map_view {
             if let Some(section)=&study.section {
                 ui.label(format!("{} · {:.2} km · {} samples",mola::Dataset::from_id(&section.definition.terrain_dataset).expect("validated source").label(),section.total_distance_m/1000.0,section.rows.len()));
