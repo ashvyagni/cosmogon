@@ -1,5 +1,5 @@
 //! Finite cargo-removal mass-epoch research workflow; no world delivery.
-use super::MUTED;
+use super::{vehicle::number, MUTED};
 use bevy::{
     prelude::*,
     tasks::{block_on, futures_lite::future, AsyncComputeTaskPool, Task},
@@ -204,33 +204,22 @@ pub fn init(form: &mut CargoEpochsUi, args: &crate::args::Args) {
     }
 }
 pub fn draw(ui: &mut egui::Ui, form: &mut CargoEpochsUi, busy: bool) {
-    ui.label("Finite burn → species removal → later burn accounting · removal grants no impulse");
+    ui.label(egui::RichText::new("Finite burn → species removal → later burn accounting · removal grants no impulse").small().color(MUTED));
     ui.collapsing("Vehicle definition (immutable original design)",|ui|{definition(ui,&mut form.draft.definition);});
-    ui.separator();
+    super::heading(ui,"Sequence");
     steps(ui,form);
-    ui.separator();
+    super::heading(ui,"Mass epochs");
     match form.result.is_some() {
         true=>results(ui,form),
         false=>{ui.label("Calculate or reopen a complete sequence to inspect actual mass epochs.");}
     }
-    ui.separator();
+    super::heading(ui,"Model & files");
     files(ui,form,busy);
     ui.separator();
     if let Err(e)=form.draft.validate(){ui.colored_label(super::ACCENT,e);}
     if ui.add_enabled(!busy && form.draft.validate().is_ok(),egui::Button::new("Calculate this sequence")).clicked(){form.start(None);}
     if let Some(status)=&form.status {ui.add(egui::Label::new(status).wrap());}
     ui.label(egui::RichText::new("Mass-epoch bench only. Not connected to authoritative flight, contact, storage or habitat exchange; no cargo delivery is implied.").small().color(MUTED));
-}
-fn number(ui: &mut egui::Ui, label: &str, value: &mut f64, range: std::ops::RangeInclusive<f64>) {
-    ui.horizontal(|ui| {
-        ui.label(label);
-        ui.add(
-            egui::DragValue::new(value)
-                .range(range)
-                .speed(0.1)
-                .max_decimals(9),
-        );
-    });
 }
 fn cargo_species(ui: &mut egui::Ui, label: &str, c: &mut cosmogon_sim::supply_vehicle::Cargo) {
     ui.label(label);
