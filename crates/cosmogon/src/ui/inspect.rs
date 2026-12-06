@@ -26,11 +26,12 @@ enum Action {
 
 pub fn left_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>) -> Result {
     let ctx = contexts.ctx_mut()?;
-    if ui_state.hidden || !ui_state.show_left {
+    if ui_state.hidden {
         return Ok(());
     }
     let mut action = None;
-    egui::SidePanel::left("universe").default_width(290.0).frame(egui::Frame::new().fill(super::PANEL).inner_margin(10)).show(ctx, |ui| {
+    let shown = ui_state.show_left;
+    egui::SidePanel::left("universe").default_width(290.0).resizable(true).show_separator_line(false).frame(super::brand::island(egui::Margin { left: 8, right: 0, top: 8, bottom: 8 }, egui::Margin::same(10))).show_animated(ctx, shown, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             for (tab, glyph, name) in [(LeftTab::Systems, super::icon::PLANET, "Systems"), (LeftTab::Chronicle, super::icon::BOOK_OPEN, "Chronicle"), (LeftTab::Civilizations, super::icon::USERS_THREE, "Civilizations")] {
@@ -298,14 +299,14 @@ fn tree_row(ui: &mut egui::Ui, indent: usize, selected: bool, disc: impl FnOnce(
         painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(58, 45, 22));
         painter.rect_stroke(rect, 6.0, egui::Stroke::new(1.0_f32, super::ACCENT_DIM), egui::StrokeKind::Inside);
     } else if resp.hovered() {
-        painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(22, 28, 42));
+        painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(24, 27, 34));
     }
     let x0 = rect.left() + 10.0 + indent as f32 * 16.0;
     if indent > 0 {
         // Tree guide for moons.
         let gx = x0 - 9.0;
-        painter.line_segment([egui::pos2(gx, rect.top()), egui::pos2(gx, rect.center().y)], egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 48, 66)));
-        painter.line_segment([egui::pos2(gx, rect.center().y), egui::pos2(gx + 5.0, rect.center().y)], egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(40, 48, 66)));
+        painter.line_segment([egui::pos2(gx, rect.top()), egui::pos2(gx, rect.center().y)], egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 47, 56)));
+        painter.line_segment([egui::pos2(gx, rect.center().y), egui::pos2(gx + 5.0, rect.center().y)], egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 47, 56)));
     }
     disc(&painter, egui::pos2(x0 + 7.0, rect.center().y));
     let text_col = if selected { super::ACCENT } else { name_color };
@@ -382,7 +383,7 @@ fn status_label(c: &Civilization) -> String {
 
 pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>, settings: Res<crate::persistence::UserSettings>, time: Res<Time>) -> Result {
     let ctx = contexts.ctx_mut()?;
-    if ui_state.hidden || !ui_state.show_right {
+    if ui_state.hidden {
         return Ok(());
     }
     let Some(sel) = sim.selected else { return Ok(()) };
@@ -390,7 +391,8 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
     let mut edits: Vec<Edit> = Vec::new();
     let editable = !sim.is_reference();
     let now = time.elapsed_secs_f64();
-    egui::SidePanel::right("inspector").default_width(390.0).frame(egui::Frame::new().fill(super::PANEL).inner_margin(12)).show(ctx, |ui| {
+    let shown = ui_state.show_right;
+    egui::SidePanel::right("inspector").default_width(390.0).show_separator_line(false).frame(super::brand::island(egui::Margin { left: 0, right: 8, top: 8, bottom: 8 }, egui::Margin::same(12))).show_animated(ctx, shown, |ui| {
         let u = &sim.universe;
         let ctx = Ctx { editable, settings: &settings, edits: &mut edits };
         let mut ctx = ctx;
@@ -434,19 +436,16 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
                 }
                 ui.add_space(4.0);
                 let civ = u.civ_on(r).is_some() || u.civs.iter().any(|c| c.system == r.system && c.body == r.body);
-                ui.horizontal_wrapped(|ui| {
-                    for (tab, label) in [(BodyTab::Overview, "Overview"), (BodyTab::Orbit, "Orbit"), (BodyTab::Physics, "Physics"), (BodyTab::Environment, "Environment"), (BodyTab::Life, "Life")] {
-                        ui.selectable_value(&mut ui_state.body_tab, tab, label);
-                    }
-                    if b.kind.has_surface() { ui.selectable_value(&mut ui_state.body_tab, BodyTab::Surface, "Surface"); }
-                    if civ {
-                        ui.selectable_value(&mut ui_state.body_tab, BodyTab::Civilization, egui::RichText::new("Civilization").color(CIV));
-                    }
-                    ui.selectable_value(&mut ui_state.body_tab, BodyTab::History, "History");
-                    ui.selectable_value(&mut ui_state.body_tab, BodyTab::Data, "Data");
-                });
-                ui.separator();
+                let mut tabs = vec![(BodyTab::Overview, "Overview", ""), (BodyTab::Orbit, "Orbit", ""), (BodyTab::Physics, "Physics", ""), (BodyTab::Environment, "Environment", ""), (BodyTab::Life, "Life", "")];
+                if b.kind.has_surface() { tabs.push((BodyTab::Surface, "Surface", "")); }
+                if civ { tabs.push((BodyTab::Civilization, "Civilization", "")); }
+                tabs.push((BodyTab::History, "History", ""));
+                tabs.push((BodyTab::Data, "Data", ""));
+                ui.add_space(4.0);
+                super::brand::tabs(ui, "body_tabs", &mut ui_state.body_tab, &tabs, 13.0);
+                ui.add_space(10.0);
                 let tab = if ui_state.body_tab == BodyTab::Civilization && !civ { BodyTab::Overview } else { ui_state.body_tab };
+                super::brand::settle(ui, "body_tab", tab);
                 match tab {
                     BodyTab::Overview => overview(ui, u, r, &mut ctx),
                     BodyTab::Orbit => orbit(ui, u, r, &mut ctx, &mut ui_state.impulse),
