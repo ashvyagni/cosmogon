@@ -741,7 +741,7 @@ fn credits(ui: &mut egui::Ui) {
 }
 
 pub fn settings_ui(ui: &mut egui::Ui, settings: &mut UserSettings) {
-    ui.label(egui::RichText::new("Settings").size(22.0).strong());
+    ui.label(egui::RichText::new("Settings").size(19.0).color(brand::INK));
     ui.add_space(8.0);
     egui::Grid::new("settings").num_columns(2).spacing([14.0, 9.0]).show(ui, |ui| {
         ui.label("Sound");
