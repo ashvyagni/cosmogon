@@ -13,15 +13,10 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut rig: Re
     if !state.camera_open || state.hidden || state.photo_mode { return Ok(()); }
     let ctx = contexts.ctx_mut()?;
     let mut open = state.camera_open;
-    egui::Window::new("Camera & Photo").open(&mut open).default_pos([325.0, 75.0]).default_width(430.0).default_height(if state.camera_tab>=3 {540.0}else{400.0}).max_height((ctx.available_rect().height()-160.0).max(220.0)).vscroll(true).show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.selectable_value(&mut state.camera_tab, 0, "Navigate");
-            ui.selectable_value(&mut state.camera_tab, 1, "Photo");
-            ui.selectable_value(&mut state.camera_tab, 2, "Viewpoints");
-            ui.selectable_value(&mut state.camera_tab, 3, "Paths");
-            ui.selectable_value(&mut state.camera_tab, 4, "Controls");
-        });
-        ui.separator();
+    super::brand::window(ctx, egui::Window::new("Camera & Photo").default_pos([325.0, 75.0]).default_width(430.0).default_height(if state.camera_tab>=3 {540.0}else{400.0}).max_height((ctx.available_rect().height()-160.0).max(220.0)), "Camera & Photo", &mut open, |ui| { egui::ScrollArea::vertical().show(ui, |ui| {
+        super::brand::tabs(ui, "camera_tabs", &mut state.camera_tab, &[(0, "Navigate", ""), (1, "Photo", ""), (2, "Viewpoints", ""), (3, "Paths", ""), (4, "Controls", "")], 13.5);
+        ui.add_space(10.0);
+        super::brand::settle(ui, "camera_tab", state.camera_tab);
         match state.camera_tab {
             0 => {
                 ui.label(egui::RichText::new(if rig.surface_anchor.as_ref().is_some_and(|a|a.tracked) { "SURFACE TRACKING" } else if rig.free.is_some() { "FREE FLIGHT" } else { "ORBIT & TRACK" }).color(ACCENT).strong());
@@ -124,7 +119,7 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut rig: Re
                 if let Some(message) = &views.status { ui.add(egui::Label::new(message).wrap()); }
             }
         }
-    });
+    });});
     state.camera_open = open;
     Ok(())
 }
