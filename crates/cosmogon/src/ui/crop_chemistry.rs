@@ -32,7 +32,7 @@ impl View {
     }
 }
 fn exact(ui: &mut egui::Ui, value: f64, unit: &str) {
-    ui.label(format!("{value:.5} {unit}"))
+    ui.monospace(format!("{value:.5} {unit}"))
         .on_hover_text(format!("{value:.17e} {unit}"));
 }
 // Returns an explicit request to open a verified chemistry bundle; source replacement stays atomic.
@@ -86,7 +86,7 @@ pub fn panel(
                             ("Conservative surrogate O₂", row.conservative_oxygen_kg),
                             ("Surrogate minus published", row.oxygen_difference_kg),
                         ] {
-                            ui.label(label);
+                            ui.label(egui::RichText::new(label).color(MUTED));
                             exact(ui, value, "kg");
                             ui.end_row();
                         }
@@ -95,7 +95,7 @@ pub fn panel(
                     .striped(true)
                     .show(ui, |ui| {
                         for s in ["Element", "Input kg", "Output kg", "Residual kg"] {
-                            ui.strong(s);
+                            ui.label(egui::RichText::new(s).color(MUTED));
                         }
                         ui.end_row();
                         for k in 0..4 {
@@ -105,7 +105,7 @@ pub fn panel(
                                 row.output_elements_kg[k],
                                 row.element_residual_kg[k],
                             ] {
-                                ui.label(format!("{x:.5e}"))
+                                ui.monospace(format!("{x:.5e}"))
                                     .on_hover_text(format!("{x:.17e} kg"));
                             }
                             ui.end_row();
@@ -134,7 +134,7 @@ pub fn panel(
                     .striped(true)
                     .show(ui, |ui| {
                         for s in ["kg / kg dry", "Edible", "Inedible"] {
-                            ui.strong(s);
+                            ui.label(egui::RichText::new(s).color(MUTED));
                         }
                         ui.end_row();
                         for (label, a, z) in [
@@ -149,13 +149,13 @@ pub fn panel(
                                 r.pools[1].conservative_oxygen_kg_per_kg,
                             ),
                         ] {
-                            ui.label(label);
+                            ui.label(egui::RichText::new(label).color(MUTED));
                             exact(ui, a, "");
                             exact(ui, z, "");
                             ui.end_row();
                         }
                         for k in 0..4 {
-                            ui.label(format!("Inferred dry {}", ["C", "H", "O", "N"][k]));
+                            ui.label(egui::RichText::new(format!("Inferred dry {}", ["C", "H", "O", "N"][k])).color(MUTED));
                             exact(ui, r.pools[0].inferred_dry_elements_kg_per_kg[k], "");
                             exact(ui, r.pools[1].inferred_dry_elements_kg_per_kg[k], "");
                             ui.end_row();
