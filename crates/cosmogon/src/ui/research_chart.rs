@@ -148,7 +148,7 @@ pub fn chart(
     );
     let plot = rect.shrink2(egui::vec2(8.0, 20.0));
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 5.0, super::brand::GRAPHITE);
+    painter.rect_filled(rect, 5.0, super::brand::VOID);
     let screen = |p: (f64, f64), first: f64| {
         egui::pos2(
             plot.left()

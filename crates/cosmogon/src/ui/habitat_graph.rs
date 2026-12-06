@@ -228,7 +228,7 @@ impl View {
         }
         let painter = ui.painter_at(rect);
         let marks = ui.painter().with_clip_rect(plot.intersect(ui.clip_rect()));
-        painter.rect_filled(plot, 4., super::brand::GRAPHITE);
+        painter.rect_filled(plot, 4., super::brand::VOID);
         let x = |t: f64| {
             plot.left()
                 + plot.width()

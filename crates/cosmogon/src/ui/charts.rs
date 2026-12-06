@@ -9,7 +9,7 @@ pub fn line_chart(ui: &mut egui::Ui, title: &str, points: &[(f64, f64)], log_y: 
     ui.label(egui::RichText::new(title).size(11.5).color(MUTED));
     let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 74.0), egui::Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, super::brand::GRAPHITE);
+    painter.rect_filled(rect, 4.0, super::brand::VOID);
     if points.len() < 2 {
         painter.text(rect.center(), egui::Align2::CENTER_CENTER, "not enough history yet", egui::FontId::proportional(11.0), MUTED);
         return;

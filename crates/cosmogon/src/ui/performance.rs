@@ -32,7 +32,7 @@ pub fn panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut perf
             if let Some(samples) = perf.report()["samples"].as_array() {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 55.0), egui::Sense::hover());
                 let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 4.0, super::brand::GRAPHITE);
+                painter.rect_filled(rect, 4.0, super::brand::VOID);
                 let scale = d.max.max(33.3) as f32;
                 let budget_y = rect.bottom() - rect.height() * 16.667 / scale;
                 painter.line_segment([egui::pos2(rect.left(), budget_y), egui::pos2(rect.right(), budget_y)], egui::Stroke::new(1.0_f32, MUTED.gamma_multiply(0.35)));
