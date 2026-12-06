@@ -30,12 +30,7 @@ fn badge(ui: &mut egui::Ui, state: DataState) {
 /// The eight provenance states, each with a one-line meaning, so a value's
 /// badge on any row is self-explanatory without prior context.
 fn provenance_legend(ui: &mut egui::Ui) {
-    ui.label(
-        egui::RichText::new("Provenance legend")
-            .small()
-            .strong()
-            .color(ACCENT),
-    );
+    super::heading(ui, "Provenance legend");
     egui::Grid::new("provenance_legend")
         .num_columns(2)
         .spacing([16.0, 2.0])
@@ -245,17 +240,14 @@ fn models(
 ) {
     validation(ui, research);
     let sys = sim.universe.system(target.system());
-    ui.label(
-        egui::RichText::new(format!(
-            "Current gravity: {}",
-            if sys.is_dynamic() {
-                "Newtonian N-body / rails hybrid"
-            } else {
-                "Analytic Kepler"
-            }
-        ))
-        .strong(),
-    );
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new("Current gravity:").color(MUTED));
+        ui.label(if sys.is_dynamic() {
+            "Newtonian N-body / rails hybrid"
+        } else {
+            "Analytic Kepler"
+        });
+    });
     if ui.button("Open gravity and solver settings").clicked() {
         ui_state.physics_open = true;
     }
@@ -286,8 +278,7 @@ fn models(
         ("Fidelity", m.fidelity),
         ("Runtime cost", m.runtime_cost),
     ] {
-        ui.add_space(7.0);
-        ui.label(egui::RichText::new(title).strong().color(ACCENT));
+        super::heading(ui, title);
         ui.label(text);
     }
     egui::CollapsingHeader::new("Validation cases and implementation").show(ui, |ui| {
@@ -407,7 +398,7 @@ fn validation(ui: &mut egui::Ui, research: &mut Research) {
 }
 
 fn sources(ui: &mut egui::Ui, sim: &Sim, target: ResearchTarget) {
-    ui.label(egui::RichText::new("Scientific data and source context").strong());
+    super::heading(ui, "Scientific data and source context");
     ui.label(egui::RichText::new("Measured, derived, estimated, modelled, ML inference, procedural, user modified and unknown are distinct states. No ML inference is produced by the current models.").small().color(MUTED));
     provenance_legend(ui);
     ui.add_space(8.0);
@@ -678,7 +669,7 @@ fn experiments(
             ));
         }
     } else {
-        ui.heading("Ask a question. Change one input. Compare the outcomes.");
+        ui.label(egui::RichText::new("Ask a question. Change one input. Compare the outcomes.").size(16.0).color(super::TEXT));
         ui.label("Freeze a starting state, then run independent copies in the background. Your live universe stays separate from the experiment.");
         if ui
             .add_enabled(
@@ -1028,7 +1019,7 @@ pub fn panel(
     let before_choices = workspace.choices.clone();
     let panel_height = (ctx.content_rect().height() - 370.0).clamp(160.0, 380.0);
     super::brand::window(ctx, egui::Window::new("Control Panel & Research")
-        .frame(egui::Frame::window(&ctx.style()).fill(egui::Color32::from_rgb(15, 17, 22)))
+        .frame(egui::Frame::window(&ctx.style()).fill(super::brand::GRAPHITE))
         .default_pos([310.0, 75.0])
         .default_width(650.0)
         .max_height(panel_height + 70.0)
@@ -1048,7 +1039,7 @@ pub fn panel(
                 }
             }
             ui.horizontal_wrapped(|ui| {
-                ui.label("Guidance:");
+                ui.label(egui::RichText::new("Guidance").color(MUTED));
                 for (mode,name) in [(Guidance::Explore,"Explore"),(Guidance::Learn,"Learn"),(Guidance::Research,"Research")] {ui.selectable_value(&mut workspace.choices.guidance,mode,name);}
                 if ui.button(if workspace.dirty {"Save workspace •"} else {"Save workspace"}).clicked(){if let Err(e)=workspace.save(){workspace.status=Some(format!("Workspace save failed: {e}"));}}
             });
