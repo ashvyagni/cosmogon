@@ -134,7 +134,7 @@ pub struct ResearchWorkspace {
 }
 impl Default for ResearchWorkspace {
     fn default() -> Self {
-        Self::load(crate::persistence::data_dir().join("research-workspace.json"))
+        Self::load(crate::profiles::profile_file(&crate::persistence::data_dir(), "research-workspace.json"))
     }
 }
 impl ResearchWorkspace {
