@@ -132,10 +132,10 @@ pub fn panel(
     habitat: Option<u64>,
 ) {
     if planner.pane != 5 {
-    ui.strong("Controlled lettuce crop planner");
+    super::heading(ui, "Controlled lettuce crop planner");
     ui.label(
         egui::RichText::new("NASA MEC · five regimes · 23°C · 16 h light per terrestrial day")
-            .color(ACCENT),
+            .color(super::TEXT),
     );
     ui.label(
         egui::RichText::new("Planning only · no installed equipment or habitat inventory credits")
@@ -154,7 +154,7 @@ pub fn panel(
     ui.separator();
     if planner.pane == 5 {super::greenhouse_supplies::panel(ui,&mut planner.supplies,&planner.definition,world,habitat);return;}
     if planner.pane == 1 {
-        ui.strong("Growing regime and user assumptions");
+        super::heading(ui, "Growing regime and user assumptions");
         egui::ComboBox::from_id_salt("crop-regime")
             .selected_text(planner.definition.regime.label())
             .show_ui(ui, |ui| {
@@ -309,8 +309,8 @@ pub fn panel(
                                 ),
                             ),
                         ] {
-                            ui.label(label);
-                            ui.strong(value);
+                            ui.label(egui::RichText::new(label).color(MUTED));
+                            ui.label(egui::RichText::new(value).color(super::TEXT));
                             ui.end_row();
                         }
                         if let Some(w) = &r.transpiration {
@@ -330,8 +330,8 @@ pub fn panel(
                                     ),
                                 ),
                             ] {
-                                ui.label(label);
-                                ui.strong(value);
+                                ui.label(egui::RichText::new(label).color(MUTED));
+                                ui.label(egui::RichText::new(value).color(super::TEXT));
                                 ui.end_row();
                             }
                         }
@@ -345,7 +345,7 @@ pub fn panel(
                 ));
             }
             2 => {
-                ui.strong("Harvest at the five published regimes");
+                super::heading(ui, "Harvest at the five published regimes");
                 ui.label("Same area, efficacy and humidity assumption. Light and CO₂ may both differ; not a single-variable causal experiment.");
                 if let Ok(cases) = cosmogon_sim::greenhouse::compare(&planner.definition) {
                     egui::Grid::new("crop-comparison")
@@ -382,7 +382,7 @@ pub fn panel(
                 ui.label("PPF: µmol photons/(m² s) · CO₂: µmol/mol air. Water is modeled light-period vapor transfer; no condensate equipment is assumed.");
             }
             3 => {
-                ui.strong("Water model and numerical evidence");
+                super::heading(ui, "Water model and numerical evidence");
                 if let Some(w) = &f.transpiration {
                     egui::Grid::new("crop-water-model")
                         .num_columns(2)
@@ -420,8 +420,8 @@ pub fn panel(
                                     ),
                                 ),
                             ] {
-                                ui.label(label);
-                                ui.strong(value);
+                                ui.label(egui::RichText::new(label).color(MUTED));
+                                ui.label(egui::RichText::new(value).color(super::TEXT));
                                 ui.end_row();
                             }
                         });
