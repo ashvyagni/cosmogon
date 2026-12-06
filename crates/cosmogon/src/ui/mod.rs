@@ -2,7 +2,11 @@
 //! (select, focus, speed, save…); it never mutates the simulation model directly.
 
 pub mod alerts;
+pub mod brand;
 mod charts;
+pub mod fluid;
+mod guide;
+mod profile_screen;
 mod dock;
 pub mod home;
 mod hud;
@@ -55,12 +59,12 @@ use crate::state::AppState;
 
 pub const ACCENT: egui::Color32 = egui::Color32::from_rgb(232, 176, 75);
 pub const ACCENT_DIM: egui::Color32 = egui::Color32::from_rgb(150, 112, 50);
-pub const TEXT: egui::Color32 = egui::Color32::from_rgb(214, 220, 232);
-pub const MUTED: egui::Color32 = egui::Color32::from_rgb(130, 140, 160);
+pub const TEXT: egui::Color32 = brand::INK;
+pub const MUTED: egui::Color32 = egui::Color32::from_rgb(150, 147, 139);
 pub const LIFE: egui::Color32 = egui::Color32::from_rgb(110, 210, 140);
 pub const CIV: egui::Color32 = egui::Color32::from_rgb(255, 196, 92);
-pub const DANGER: egui::Color32 = egui::Color32::from_rgb(235, 100, 90);
-pub const PANEL: egui::Color32 = egui::Color32::from_rgb(9, 12, 20);
+pub const DANGER: egui::Color32 = brand::SIGNAL;
+pub const PANEL: egui::Color32 = brand::GRAPHITE;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum LeftTab {
@@ -70,7 +74,7 @@ pub enum LeftTab {
     Civilizations,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BodyTab {
     #[default]
     Overview,
@@ -156,6 +160,16 @@ pub struct UiState {
     pub photo_requested: bool,
     /// A photo is being taken: draw nothing but the universe.
     pub photo_mode: bool,
+    /// The active local profile and every profile on this machine.
+    pub profile: Option<crate::profiles::Profile>,
+    pub profiles: Vec<crate::profiles::Profile>,
+    pub profile_ui: profile_screen::ProfileUi,
+    /// The HOME sheet keeps drawing its last screen while it slides out.
+    pub last_sheet: MenuScreen,
+    /// When the universe first appeared, for the arrival curtain.
+    pub arrived: Option<f64>,
+    pub guide_open: bool,
+    pub guide_topic: usize,
 }
 
 impl UiState {
@@ -235,6 +249,13 @@ impl Default for UiState {
             impulse: [0.0; 3],
             photo_requested: false,
             photo_mode: false,
+            profile: None,
+            profiles: Vec::new(),
+            profile_ui: profile_screen::ProfileUi::default(),
+            last_sheet: MenuScreen::Home,
+            arrived: None,
+            guide_open: false,
+            guide_topic: 0,
         }
     }
 }
@@ -247,13 +268,15 @@ impl Plugin for UiPlugin {
             .init_resource::<surface_study::Study>()
             .init_resource::<habitat::HabitatUi>()
             .init_resource::<VehicleUi>()
+            .init_resource::<fluid::Fluid>()
             .add_systems(Startup, (init_ui_state,habitat::init,vehicle::init))
             .add_systems(EguiPrimaryContextPass, apply_theme)
-            .add_systems(EguiPrimaryContextPass, (home::main_menu).after(apply_theme).run_if(in_state(AppState::MainMenu)))
+            .add_systems(EguiPrimaryContextPass, (home::main_menu).after(apply_theme).run_if(in_state(AppState::MainMenu).and(not(loading_preview))))
+            .add_systems(EguiPrimaryContextPass, (home::loading_preview).after(apply_theme).run_if(in_state(AppState::MainMenu).and(loading_preview)))
             .add_systems(EguiPrimaryContextPass, (home::generating).after(apply_theme).run_if(in_state(AppState::Generating)))
             .add_systems(
                 EguiPrimaryContextPass,
-                (markers::draw_markers, hud::keyboard, hud::top_bar, hud::bottom_bar, crate::timeline::timeline_strip, dock::tool_dock, inspect::left_panel, inspect::right_panel, tools::tool_windows, hud::toasts, hud::overlays_windows, performance::panel, navigation::panel, alerts::panel, research::panel, tour::tour_card)
+                (markers::draw_markers, hud::keyboard, hud::top_bar, hud::bottom_bar, crate::timeline::timeline_strip, dock::tool_dock, inspect::left_panel, inspect::right_panel, tools::tool_windows, hud::toasts, hud::overlays_windows, performance::panel, navigation::panel, alerts::panel, research::panel, tour::tour_card, guide::panel)
                     .chain()
                     .after(apply_theme)
                     .run_if(in_state(AppState::Observing).and(resource_exists::<Sim>)),
@@ -261,11 +284,13 @@ impl Plugin for UiPlugin {
             .add_systems(EguiPrimaryContextPass,surface_study::panel.after(research::panel).run_if(in_state(AppState::Observing).and(resource_exists::<Sim>)))
             .add_systems(EguiPrimaryContextPass,habitat::panel.after(surface_study::panel).run_if(in_state(AppState::Observing).and(resource_exists::<Sim>)))
             .add_systems(EguiPrimaryContextPass,vehicle::panel.after(habitat::panel).run_if(in_state(AppState::Observing).and(resource_exists::<Sim>)))
-            .add_plugins(home::MenuScenePlugin);
+            .add_systems(EguiPrimaryContextPass, arrival_curtain.after(vehicle::panel).run_if(in_state(AppState::Observing)))
+            .add_systems(Update, sync_guidance)
+            .add_systems(OnEnter(AppState::Observing), |mut ui: ResMut<UiState>| ui.arrived = None);
     }
 }
 
-fn init_ui_state(mut ui: ResMut<UiState>, args: Res<crate::args::Args>) {
+fn init_ui_state(mut ui: ResMut<UiState>, args: Res<crate::args::Args>, mut workspace: ResMut<crate::research_workspace::ResearchWorkspace>) {
     ui.hidden = args.hide_ui;
     ui.debug = args.debug;
     if args.select_civ {
@@ -277,13 +302,14 @@ fn init_ui_state(mut ui: ResMut<UiState>, args: Res<crate::args::Args>) {
         Some("scenarios") => MenuScreen::Scenarios,
         Some("settings") => MenuScreen::Settings,
         Some("credits") => MenuScreen::Credits,
+        Some("profiles") => MenuScreen::Profiles,
         _ => MenuScreen::Home,
     };
     if ui.menu == MenuScreen::Load {
         ui.sandboxes = crate::persistence::list_sandboxes();
         ui.saves = crate::persistence::list_saves();
     }
-    if args.menu.is_some() {
+    if args.menu.is_some() && args.menu.as_deref() != Some("intro") {
         ui.intro_skipped = true;
     }
     if let Some(site) = args.surface_site.as_deref().and_then(cosmogon_sim::planet::landing::find) {
@@ -314,14 +340,78 @@ fn init_ui_state(mut ui: ResMut<UiState>, args: Res<crate::args::Args>) {
         Some("paths"|"paths-keys"|"paths-files") => {ui.camera_open=true;ui.camera_tab=3;}
         Some("controls"|"controls-everyday"|"controls-files") => {ui.camera_open=true;ui.camera_tab=4;}
         Some("help") => ui.help=true,
+        Some("guide") => ui.guide_open = true,
         Some("bookmarks") => { ui.camera_open = true; ui.camera_tab = 2; }
         Some("palette") => ui.palette_open = true,
+        Some("pause") => ui.pause_menu = true,
+        Some("clone") => ui.clone_dialog = Some("My Solar System experiment".into()),
+        Some("save-as") => ui.save_as_dialog = Some("My experiment (branch)".into()),
         _ => {}
     }
     // Automated captures and dev starts skip the intro.
-    if args.capture.is_some() || args.new.is_some() || args.load.is_some() {
+    if (args.capture.is_some() || args.new.is_some() || args.load.is_some()) && args.menu.as_deref() != Some("intro") {
         ui.intro_skipped = true;
     }
+    // Profiles: ask who is here unless automation or a dev flag already chose where to go.
+    let data = crate::persistence::data_dir();
+    ui.profiles = crate::profiles::list(&data);
+    let scripted = args.capture.is_some() || args.new.is_some() || args.load.is_some() || args.continue_latest || args.menu.is_some();
+    if args.menu.as_deref() == Some("profiles") || (!scripted && crate::profiles::needs_picker(&ui.profiles)) {
+        // Nobody is signed in until the picker's enter() runs; a profile set here would let
+        // "Back to HOME" or "Edit" skip a PIN.
+        ui.menu = MenuScreen::Profiles;
+        return;
+    }
+    if !scripted {
+        if let Some(p) = ui.profiles.first().cloned() {
+            ui.profile = Some(crate::profiles::activate(&data, &p));
+        }
+    }
+    if ui.profile.is_none() {
+        let id = crate::profiles::active_id();
+        ui.profile = ui.profiles.iter().find(|p| p.id == id).cloned();
+    }
+    // The profile's level wins at boot; sync_guidance then follows the panel's toggle.
+    if let Some(p) = &ui.profile {
+        workspace.choices.guidance = p.level;
+    }
+}
+
+fn loading_preview(args: Res<crate::args::Args>) -> bool {
+    args.menu.as_deref() == Some("loading")
+}
+
+/// The research panel's guidance toggle is the profile's level: keep the two equal so HOME
+/// and the Guide never report a level the panel is not using.
+fn sync_guidance(mut ui: ResMut<UiState>, workspace: Res<crate::research_workspace::ResearchWorkspace>) {
+    let level = workspace.choices.guidance;
+    let Some(p) = ui.profile.clone() else { return };
+    if p.level == level {
+        return;
+    }
+    let data = crate::persistence::data_dir();
+    match crate::profiles::update(&data, &p, &p.display_name, level, p.color, crate::profiles::PinChange::Keep) {
+        Ok(next) => {
+            if let Some(slot) = ui.profiles.iter_mut().find(|q| q.id == next.id) {
+                *slot = next.clone();
+            }
+            ui.profile = Some(next);
+        }
+        Err(e) => warn!("could not save guidance level to profile: {e}"),
+    }
+}
+
+/// The universe fades in from the void when it first appears.
+fn arrival_curtain(mut contexts: EguiContexts, mut ui: ResMut<UiState>, time: Res<Time<Real>>) -> Result {
+    let now = time.elapsed_secs_f64();
+    let start = *ui.arrived.get_or_insert(now);
+    let k = ((now - start) / 0.9) as f32;
+    if k < 1.0 {
+        let ctx = contexts.ctx_mut()?;
+        brand::curtain(ctx, 1.0 - k * k * (3.0 - 2.0 * k));
+        ctx.request_repaint();
+    }
+    Ok(())
 }
 
 /// Icon glyphs (Phosphor, MIT) — use inside any text.
@@ -350,47 +440,92 @@ fn apply_theme(mut contexts: EguiContexts, mut done: Local<Option<f32>>, setting
     ctx.set_zoom_factor(settings.ui_scale);
     let mut style = (*ctx.style()).clone();
     use egui::{FontFamily::*, FontId, TextStyle};
+    use brand::*;
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(19.0, Proportional)),
+        (TextStyle::Heading, FontId::new(16.5, Proportional)),
         (TextStyle::Body, FontId::new(13.0, Proportional)),
-        (TextStyle::Monospace, FontId::new(12.5, Monospace)),
+        (TextStyle::Monospace, FontId::new(12.0, Monospace)),
         (TextStyle::Button, FontId::new(13.0, Proportional)),
-        (TextStyle::Small, FontId::new(10.5, Proportional)),
+        (TextStyle::Small, FontId::new(11.0, Proportional)),
     ]
     .into();
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 5.0);
+    // Airier rhythm than egui's defaults: the shell reads as a tool, not a form.
+    style.spacing.item_spacing = egui::vec2(8.0, 7.0);
+    style.spacing.button_padding = egui::vec2(11.0, 5.0);
+    style.spacing.window_margin = egui::Margin::same(16);
+    style.spacing.menu_margin = egui::Margin::same(8);
+    style.spacing.interact_size.y = 24.0;
+    style.spacing.slider_rail_height = 3.0;
+    style.spacing.indent = 16.0;
+    style.spacing.scroll = egui::style::ScrollStyle::floating();
+    style.spacing.scroll.bar_width = 6.0;
+    style.animation_time = 0.16;
     let v = &mut style.visuals;
     *v = egui::Visuals::dark();
     v.panel_fill = PANEL;
-    v.window_fill = egui::Color32::from_rgba_premultiplied(11, 14, 24, 242);
-    v.window_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(36, 44, 62));
-    v.window_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 28, spread: 0, color: egui::Color32::from_black_alpha(140) };
-    v.popup_shadow = egui::epaint::Shadow { offset: [0, 6], blur: 18, spread: 0, color: egui::Color32::from_black_alpha(120) };
-    v.extreme_bg_color = egui::Color32::from_rgb(6, 8, 14);
-    v.faint_bg_color = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 6);
-    v.selection.bg_fill = egui::Color32::from_rgb(92, 70, 32);
-    v.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT);
-    v.hyperlink_color = ACCENT;
-    v.override_text_color = Some(TEXT);
-    let r = egui::CornerRadius::same(6);
+    v.window_fill = GLASS;
+    v.window_stroke = egui::Stroke::new(1.0_f32, LINE);
+    v.window_highlight_topmost = false;
+    v.window_shadow = egui::epaint::Shadow { offset: [0, 14], blur: 40, spread: 0, color: egui::Color32::from_black_alpha(150) };
+    v.popup_shadow = egui::epaint::Shadow { offset: [0, 8], blur: 24, spread: 0, color: egui::Color32::from_black_alpha(130) };
     v.window_corner_radius = egui::CornerRadius::same(10);
-    for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+    v.menu_corner_radius = egui::CornerRadius::same(8);
+    v.extreme_bg_color = VOID;
+    // Inputs sit recessed below the glass (darker than it, firmer edge); buttons sit raised
+    // above it. Focus draws `selection.stroke`, the ember edge.
+    v.text_edit_bg_color = Some(egui::Color32::from_rgb(8, 9, 12));
+    v.faint_bg_color = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 5);
+    v.code_bg_color = GRAPHITE_UP;
+    v.selection.bg_fill = EMBER.gamma_multiply(0.22);
+    v.selection.stroke = egui::Stroke::new(1.0_f32, EMBER);
+    v.hyperlink_color = EMBER;
+    v.warn_fg_color = EMBER;
+    v.error_fg_color = SIGNAL;
+    v.override_text_color = Some(TEXT);
+    v.slider_trailing_fill = true;
+    v.handle_shape = egui::style::HandleShape::Rect { aspect_ratio: 0.5 };
+    v.striped = false;
+    v.indent_has_left_vline = true;
+    v.collapsing_header_frame = false;
+    v.interact_cursor = Some(egui::CursorIcon::PointingHand);
+    // Ghost controls: hairline at rest, lift on hover, ember when pressed.
+    let r = egui::CornerRadius::same(6);
+    let ws = &mut v.widgets;
+    ws.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, LINE);
+    ws.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
+    ws.noninteractive.bg_fill = GRAPHITE;
+    ws.noninteractive.weak_bg_fill = GRAPHITE;
+    ws.inactive.bg_fill = GRAPHITE_UP;
+    ws.inactive.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 6);
+    ws.inactive.bg_stroke = egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(58, 62, 73));
+    ws.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
+    ws.hovered.bg_fill = egui::Color32::from_rgb(34, 37, 46);
+    ws.hovered.weak_bg_fill = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 14);
+    ws.hovered.bg_stroke = egui::Stroke::new(1.0_f32, EMBER.gamma_multiply(0.55));
+    ws.hovered.fg_stroke = egui::Stroke::new(1.5_f32, INK);
+    ws.hovered.expansion = 0.0;
+    ws.active.bg_fill = EMBER.gamma_multiply(0.30);
+    ws.active.weak_bg_fill = EMBER.gamma_multiply(0.22);
+    ws.active.bg_stroke = egui::Stroke::new(1.0_f32, EMBER);
+    ws.active.fg_stroke = egui::Stroke::new(1.5_f32, INK);
+    ws.active.expansion = 0.0;
+    ws.open.weak_bg_fill = GRAPHITE_UP;
+    ws.open.bg_stroke = egui::Stroke::new(1.0_f32, LINE);
+    for w in [&mut ws.noninteractive, &mut ws.inactive, &mut ws.hovered, &mut ws.active, &mut ws.open] {
         w.corner_radius = r;
     }
-    v.widgets.inactive.weak_bg_fill = egui::Color32::from_rgb(24, 31, 48);
-    v.widgets.inactive.bg_fill = egui::Color32::from_rgb(24, 31, 48);
-    v.widgets.hovered.weak_bg_fill = egui::Color32::from_rgb(38, 48, 72);
-    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, ACCENT_DIM);
-    v.widgets.active.weak_bg_fill = egui::Color32::from_rgb(70, 56, 30);
     ctx.set_style(style);
     Ok(())
 }
 
 /// Section heading in the house style.
 pub fn heading(ui: &mut egui::Ui, text: &str) {
-    ui.add_space(4.0);
-    ui.label(egui::RichText::new(text.to_uppercase()).size(11.0).color(ACCENT).strong());
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+        ui.painter().line_segment([r.left_center(), r.right_center()], egui::Stroke::new(2.0_f32, ACCENT));
+        ui.label(brand::caption(text, MUTED));
+    });
 }
 
 pub fn kv(ui: &mut egui::Ui, k: &str, v: impl Into<egui::WidgetText>) {
