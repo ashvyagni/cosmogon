@@ -19,6 +19,7 @@ mod input;
 mod surface;
 mod notifications;
 mod persistence;
+mod profiles;
 mod performance;
 mod research;
 mod research_workspace;
