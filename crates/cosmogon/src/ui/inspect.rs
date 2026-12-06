@@ -299,14 +299,14 @@ fn tree_row(ui: &mut egui::Ui, indent: usize, selected: bool, disc: impl FnOnce(
         painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(58, 45, 22));
         painter.rect_stroke(rect, 6.0, egui::Stroke::new(1.0_f32, super::ACCENT_DIM), egui::StrokeKind::Inside);
     } else if resp.hovered() {
-        painter.rect_filled(rect, 6.0, egui::Color32::from_rgb(24, 27, 34));
+        painter.rect_filled(rect, 6.0, super::brand::GRAPHITE_UP);
     }
     let x0 = rect.left() + 10.0 + indent as f32 * 16.0;
     if indent > 0 {
         // Tree guide for moons.
         let gx = x0 - 9.0;
-        painter.line_segment([egui::pos2(gx, rect.top()), egui::pos2(gx, rect.center().y)], egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 47, 56)));
-        painter.line_segment([egui::pos2(gx, rect.center().y), egui::pos2(gx + 5.0, rect.center().y)], egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(44, 47, 56)));
+        painter.line_segment([egui::pos2(gx, rect.top()), egui::pos2(gx, rect.center().y)], egui::Stroke::new(1.0_f32, super::brand::LINE));
+        painter.line_segment([egui::pos2(gx, rect.center().y), egui::pos2(gx + 5.0, rect.center().y)], egui::Stroke::new(1.0_f32, super::brand::LINE));
     }
     disc(&painter, egui::pos2(x0 + 7.0, rect.center().y));
     let text_col = if selected { super::ACCENT } else { name_color };
@@ -398,27 +398,23 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
         let mut ctx = ctx;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match sel {
             Target::Star(s) => {
-                ui.horizontal(|ui| {
-                    ui.heading(&u.system(s).star.name);
-                    if rig.focus != Some(sel) && ui.button("Fly to").clicked() {
-                        fly = true;
-                    }
-                });
-                if ui.small_button("Control Panel & Research").clicked() { ui_state.research_requested = Some(0); }
+                let (f, research) = title_row(ui, &u.system(s).star.name, rig.focus != Some(sel), true);
+                fly |= f;
+                if research { ui_state.research_requested = Some(0); }
                 star_card(ui, u, s, &mut ctx);
             }
             Target::Body(r) => {
                 let Some(b) = u.systems.get(r.system as usize).and_then(|x| x.bodies.get(r.body as usize)) else { return };
-                ui.horizontal(|ui| {
-                    ui.heading(&b.name);
-                    if rig.focus != Some(sel) && b.exists() && ui.button("Fly to").clicked() {
-                        fly = true;
-                    }
-                });
+                let (f, research) = title_row(ui, &b.name, rig.focus != Some(sel) && b.exists(), b.removed.is_none());
+                fly |= f;
+                if research { ui_state.research_requested = Some(0); }
                 let sub = format!("{} in the {} system", b.class().label(), u.system(r.system).name);
-                ui.label(egui::RichText::new(sub).color(MUTED).size(12.0));
-                ui.label(egui::RichText::new(b.source_label()).color(MUTED).size(10.5)).on_hover_text("Where this object's values come from. See the DATA tab.");
-                ui.label(egui::RichText::new(format!("Appearance: {}", crate::render::look::Look::of(b).label)).color(MUTED).size(10.5)).on_hover_text("How this world is drawn, chosen from its physical state (or spacecraft imagery for real worlds). Visual only.");
+                ui.label(egui::RichText::new(sub).color(MUTED).size(12.5));
+                ui.add_space(2.0);
+                // Provenance stays one quiet line each; the full source text is on hover and in the DATA tab.
+                let faint = MUTED.gamma_multiply(0.8);
+                ui.add(egui::Label::new(egui::RichText::new(b.source_label()).color(faint).size(10.5)).truncate()).on_hover_text(format!("{}\n\nWhere this object's values come from. See the DATA tab.", b.source_label()));
+                ui.add(egui::Label::new(egui::RichText::new(format!("Appearance: {}", crate::render::look::Look::of(b).label)).color(faint).size(10.5)).truncate()).on_hover_text("How this world is drawn, chosen from its physical state (or spacecraft imagery for real worlds). Visual only.");
                 if let Some(rm) = &b.removed {
                     let how = match rm.cause {
                         RemovalCause::Deleted => "Deleted".to_string(),
@@ -430,7 +426,6 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
                     ui.colored_label(DANGER, format!("{how} — {}", format_date(rm.time, u.start_time, u.gregorian())));
                     return;
                 }
-                if ui.small_button("Control Panel & Research").clicked() { ui_state.research_requested = Some(0); }
                 for w in warnings(u, r) {
                     ui.colored_label(DANGER, format!("⚠ {w}"));
                 }
@@ -441,7 +436,7 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
                 if civ { tabs.push((BodyTab::Civilization, "Civilization", "")); }
                 tabs.push((BodyTab::History, "History", ""));
                 tabs.push((BodyTab::Data, "Data", ""));
-                ui.add_space(4.0);
+                ui.add_space(6.0);
                 super::brand::tabs(ui, "body_tabs", &mut ui_state.body_tab, &tabs, 13.0);
                 ui.add_space(10.0);
                 let tab = if ui_state.body_tab == BodyTab::Civilization && !civ { BodyTab::Overview } else { ui_state.body_tab };
@@ -471,6 +466,25 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
         rig.focus_on(sel, &sim, None);
     }
     Ok(())
+}
+
+/// Inspector title: the name, with its actions (open the Control Panel, fly to) quiet on the right.
+/// Returns (fly, open research).
+fn title_row(ui: &mut egui::Ui, name: &str, can_fly: bool, can_research: bool) -> (bool, bool) {
+    let (mut fly, mut research) = (false, false);
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(name).size(21.0).color(TEXT));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let label = egui::RichText::new(format!("{}  Research", super::icon::SLIDERS_HORIZONTAL)).size(12.0).color(MUTED);
+            if can_research && ui.add(egui::Button::new(label).frame(false)).on_hover_text("Open the Control Panel & Research window for this object").clicked() {
+                research = true;
+            }
+            if can_fly && ui.button("Fly to").clicked() {
+                fly = true;
+            }
+        });
+    });
+    (fly, research)
 }
 
 /// Editing context for inspector sections.
