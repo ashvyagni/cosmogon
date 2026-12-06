@@ -279,15 +279,35 @@ pub fn panel(
     let max_height = (ctx.available_rect().height() - bottom_margin).max(240.0);
     // The planner needs room for its axes and selected-day values on first opening.
     // Keep the window resizable; the scroll area handles smaller screens.
-    egui::Window::new("Habitat engineering").open(&mut open).default_pos([345.0,82.0]).default_width(540.0).default_height(if form.tab==4 || form.tab==7 || form.tab==9 || form.tab==10 || form.tab==11 || form.tab==12 {540.0} else {480.0}).max_height(max_height).show(ctx,|ui| {
+    super::brand::window(ctx, egui::Window::new("Habitat engineering").default_pos([345.0,82.0]).default_width(540.0).default_height(if form.tab==4 || form.tab==7 || form.tab==9 || form.tab==10 || form.tab==11 || form.tab==12 {540.0} else {480.0}).max_height(max_height), "Habitat engineering", &mut open, |ui| {
       egui::ScrollArea::vertical().max_height(max_height).show(ui,|ui| {
+        // Fourteen tools read as clutter in one row: a section row picks the group, then its tabs.
+        const GROUPS:[(&str,&[(usize,&str)]);4]=[
+            ("Setup",&[(0,"Budgets"),(1,"Controls"),(2,"Build & import"),(3,"Model & export")]),
+            ("Life support",&[(5,"Oxygen"),(6,"Water recovery"),(9,"Humidity"),(10,"Breach"),(12,"Maintenance"),(13,"Settlement")]),
+            ("Crops",&[(4,"Crop planner"),(11,"Installed crops")]),
+            ("Results",&[(7,"Recordings"),(8,"WHY")]),
+        ];
+        let group=GROUPS.iter().position(|g|g.1.iter().any(|t|t.0==form.tab)).unwrap_or(0);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x=18.0;
+            for (i,(name,items)) in GROUPS.iter().enumerate() {
+                let on=i==group;
+                let r=ui.add(egui::Label::new(super::brand::caption(name,if on {super::brand::EMBER} else {super::brand::INK_DIM})).sense(egui::Sense::click()));
+                if r.clicked() && !on {form.tab=items[0].0;}
+            }
+        });
+        ui.add_space(6.0);
+        {let tabs:Vec<(usize,&str,&str)>=GROUPS[group].1.iter().map(|(i,l)|(*i,*l,"")).collect();
+        super::brand::tabs(ui,"habitat_tabs",&mut form.tab,&tabs,13.0);}
+        ui.add_space(10.0);
+        super::brand::settle(ui,"habitat_tab",form.tab);
         if form.tab!=4 && form.tab!=7 && form.tab!=9 && form.tab!=10 && form.tab!=11 && form.tab!=12 {ui.label(egui::RichText::new("Experimental mass, power and heat budgets").strong());
         ui.label(egui::RichText::new("NASA reference crew rates · user-assumed equipment · unvalidated field accuracy").small().color(ACCENT));}
         if sim.is_reference() {ui.colored_label(ACCENT,"Clone this reference world to a sandbox before building or configuring habitats.");}
         if form.tab!=7 && (form.tab!=4 || !sim.universe.habitats.is_empty() && (form.crop.pane!=5 || form.crop.supplies.pane==3)) {egui::ComboBox::from_id_salt("habitat-selection").selected_text(form.selected.and_then(|id|sim.universe.habitats.iter().find(|h|h.id==id)).map(|h|h.definition.name.as_str()).unwrap_or("No habitats in this world")).show_ui(ui,|ui| {
             for h in &sim.universe.habitats {ui.selectable_value(&mut form.selected,Some(h.id),format!("{} · #{}",h.definition.name,h.id));}
         });}
-        ui.horizontal_wrapped(|ui| {for (i,label) in ["Budgets","Controls","Build & import","Model & export","Crop planner","Oxygen","Water recovery","Recordings","WHY","Humidity","Breach","Installed crops","Maintenance","Settlement"].iter().enumerate() {ui.selectable_value(&mut form.tab,i,*label);}});
         if let Some(status)=&form.status {ui.colored_label(ACCENT,status);}
         if form.tab==7 {
             super::habitat_recordings::panel(ui,&mut form.recording,&sim.universe,&mut form.selected,sim.is_reference());
