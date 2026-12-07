@@ -236,7 +236,10 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // Planetshine: the parent's sunlit face lights a moon's night side (Saturnshine on
     // Enceladus, Jupitershine on Europa, earthshine on the Moon): lit fraction of its disc
     // seen from here × its solid angle × Lambert.
-    // ponytail: one albedo (0.5) for every parent; pass the real one if a dark parent matters.
+    // That is ~1e-4 of sunlight for earthshine: real, and seen by a dark-adapted eye, but
+    // black on a display. Compress it like the eye does (x^0.25, order kept: Saturnshine >
+    // Jupitershine > earthshine), capped at 5% so it never outshines the lit crescent.
+    // ponytail: one albedo (0.5) and one cool-grey tint for every parent; pass the real ones if a dark or red parent matters.
     var shine = 0.0;
     for (var i = 0; i < 4; i++) {
         let o = planet.occluders[i];
@@ -245,10 +248,12 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
             let dist = length(to_o);
             let od = to_o / dist;
             let phase = 0.5 - 0.5 * dot(od, l);
-            shine += 0.5 * phase * (o.w / dist) * (o.w / dist) * max(dot(n, od), 0.0);
+            let irradiance = 0.5 * phase * (o.w / dist) * (o.w / dist);
+            shine += min(0.25 * pow(irradiance, 0.25), 0.05) * max(dot(n, od), 0.0);
         }
     }
-    color += base * shine;
+    // Seen in such dim light the surface colour fades to a cool grey (Purkinje shift).
+    color += dot(base, vec3<f32>(0.2126, 0.7152, 0.0722)) * shine * vec3<f32>(0.78, 0.88, 1.0);
 
     // Oceans: a pinpoint sun glint, a broad glitter path, and the sky in the Fresnel rim.
     let h = normalize(l + v);
