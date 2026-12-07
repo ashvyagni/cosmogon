@@ -383,6 +383,8 @@ fn status_label(c: &Civilization) -> String {
 
 pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mut sim: ResMut<Sim>, mut rig: ResMut<CameraRig>, settings: Res<crate::persistence::UserSettings>, time: Res<Time>) -> Result {
     let ctx = contexts.ctx_mut()?;
+    // The inspector is the last shell panel; early returns leave this as the free view.
+    super::markers::note_view_rect(ctx);
     if ui_state.hidden {
         return Ok(());
     }
@@ -459,6 +461,7 @@ pub fn right_panel(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, mu
             }
         });
     });
+    super::markers::note_view_rect(ctx);
     for e in edits {
         let _ = sim.edit(e, now);
     }

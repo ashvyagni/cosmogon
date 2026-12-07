@@ -16,6 +16,16 @@ use crate::persistence::UserSettings;
 use crate::render::{body_rotation_f64, to_render, ViewInfo};
 use crate::sim::{Sim, Target};
 
+fn view_rect_id() -> egui::Id {
+    egui::Id::new("markers_view_rect")
+}
+
+/// Record the view the shell panels leave free; call after the last panel is placed.
+pub(crate) fn note_view_rect(ctx: &egui::Context) {
+    let r = ctx.available_rect();
+    ctx.data_mut(|d| d.insert_temp(view_rect_id(), r));
+}
+
 struct Hit {
     pos: egui::Pos2,
     radius: f32,
@@ -114,7 +124,14 @@ pub fn draw_markers(
         })
     };
     let project = |p: DVec3| -> Option<egui::Pos2> { if occluded(p) { None } else { project(p) } };
-    let painter = ctx.layer_painter(egui::LayerId::background());
+    // Islands are GLASS and the panels paint after us on this same background layer, so markers
+    // under them show faintly through. Clip to the view the panels left free last frame, and drop
+    // labels that would sit under a floating island or window.
+    let view_rect = ctx.data(|d| d.get_temp::<egui::Rect>(view_rect_id())).unwrap_or_else(|| ctx.content_rect());
+    let covers: Vec<egui::Rect> = ctx.memory(|m| {
+        m.areas().visible_layer_ids().into_iter().filter(|l| l.order != egui::Order::Background).filter_map(|l| m.area_rect(l.id)).collect()
+    });
+    let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(view_rect);
     let font = egui::FontId::proportional(12.0);
     let small = egui::FontId::proportional(10.5);
     let u = &sim.universe;
@@ -126,7 +143,7 @@ pub fn draw_markers(
         let galley = painter.layout_no_wrap(text.to_string(), font.clone(), color);
         let rect = egui::Rect::from_min_size(pos + egui::vec2(9.0, -galley.size().y * 0.5), galley.size());
         // Keep a little air between labels so the globe never turns into a wall of text.
-        if label_boxes.iter().any(|r| r.expand2(egui::vec2(6.0, 3.0)).intersects(rect)) {
+        if covers.iter().any(|c| c.intersects(rect)) || label_boxes.iter().any(|r| r.expand2(egui::vec2(6.0, 3.0)).intersects(rect)) {
             return;
         }
         label_boxes.push(rect);
