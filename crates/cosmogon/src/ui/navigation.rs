@@ -13,7 +13,7 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut rig: Re
     if !state.camera_open || state.hidden || state.photo_mode { return Ok(()); }
     let ctx = contexts.ctx_mut()?;
     let mut open = state.camera_open;
-    super::brand::window(ctx, egui::Window::new("Camera & Photo").default_pos([325.0, 75.0]).default_width(430.0).default_height(if state.camera_tab>=3 {540.0}else{400.0}).max_height((ctx.available_rect().height()-160.0).max(220.0)), "Camera & Photo", &mut open, |ui| { egui::ScrollArea::vertical().show(ui, |ui| {
+    super::brand::window(ctx, egui::Window::new("Camera & Photo").default_pos([344.0, 75.0]).default_width(430.0).default_height(if state.camera_tab>=3 {540.0}else{400.0}).max_height((ctx.available_rect().height()-160.0).max(220.0)), "Camera & Photo", &mut open, |ui| { egui::ScrollArea::vertical().show(ui, |ui| {
         super::brand::tabs(ui, "camera_tabs", &mut state.camera_tab, &[(0, "Navigate", ""), (1, "Photo", ""), (2, "Viewpoints", ""), (3, "Paths", ""), (4, "Controls", "")], 13.5);
         ui.add_space(10.0);
         super::brand::settle(ui, "camera_tab", state.camera_tab);
