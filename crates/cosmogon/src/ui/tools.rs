@@ -115,7 +115,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
     // ── Create object ──
     if s.create_open {
         let mut open = true;
-        super::brand::window(ctx, egui::Window::new("Create object").default_pos([330.0, 70.0]).default_width(420.0).resizable(false), "Create object", &mut open, |ui| {
+        super::brand::window(ctx, egui::Window::new("Create object").default_pos([344.0, 70.0]).default_width(420.0).resizable(false), "Create object", &mut open, |ui| {
             let f = &mut s.create;
             // Category list: creatable presets, then classes that arrive in later milestones.
             egui::ComboBox::from_id_salt("preset").width(380.0).selected_text(PRESETS[f.preset].label).show_ui(ui, |ui| {
@@ -248,7 +248,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
         if l.target.is_none() {
             l.target = sysr.find_body("Earth").or_else(|| sysr.planets().next()).map(|i| BodyRef { system, body: i as u32 });
         }
-        super::brand::window(ctx, egui::Window::new("Launch").default_pos([330.0, 70.0]).default_width(400.0).resizable(false), "Launch", &mut open, |ui| {
+        super::brand::window(ctx, egui::Window::new("Launch").default_pos([344.0, 70.0]).default_width(400.0).resizable(false), "Launch", &mut open, |ui| {
             ui.label(egui::RichText::new("Throw an object at a target. The path bends under every body's gravity.").size(11.5).color(MUTED));
             egui::Grid::new("launch").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label(egui::RichText::new("Projectile").color(MUTED));
@@ -334,7 +334,7 @@ pub fn tool_windows(mut contexts: EguiContexts, mut ui_state: ResMut<UiState>, m
     // ── Physics settings ──
     if s.physics_open {
         let mut open = true;
-        super::brand::window(ctx, egui::Window::new("Physics").default_pos([330.0, 90.0]).default_width(460.0), "Physics", &mut open, |ui| {
+        super::brand::window(ctx, egui::Window::new("Physics").default_pos([344.0, 90.0]).default_width(460.0), "Physics", &mut open, |ui| {
             let sysr = sim.universe.system(system);
             ui.label(egui::RichText::new(format!("{} system", sysr.name)).strong());
             match &sysr.dynamics {

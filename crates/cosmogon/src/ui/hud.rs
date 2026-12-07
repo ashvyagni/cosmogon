@@ -466,7 +466,7 @@ pub fn overlays_windows(
     if ui_state.help {
         let mut open = true;
         let mut customize = false;
-        super::brand::window(ctx, egui::Window::new("Controls").default_pos([330.0,70.0]).default_width(560.0).max_height((ctx.available_rect().height()-190.0).max(220.0)), "Controls", &mut open, |ui| { egui::ScrollArea::vertical().show(ui, |ui| {
+        super::brand::window(ctx, egui::Window::new("Controls").default_pos([344.0,70.0]).default_width(560.0).max_height((ctx.available_rect().height()-190.0).max(220.0)), "Controls", &mut open, |ui| { egui::ScrollArea::vertical().show(ui, |ui| {
             if ui.button("Customize keyboard controls").clicked(){ui_state.camera_open=true;ui_state.camera_tab=4;customize=true;}
             ui.label(egui::RichText::new("Physical keys use US position labels; printed letters may differ.").small().color(MUTED));
             egui::Grid::new("help").num_columns(2).striped(true).show(ui, |ui| {

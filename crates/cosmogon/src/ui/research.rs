@@ -1020,7 +1020,7 @@ pub fn panel(
     let panel_height = (ctx.content_rect().height() - 370.0).clamp(160.0, 380.0);
     super::brand::window(ctx, egui::Window::new("Control Panel & Research")
         .frame(egui::Frame::window(&ctx.style()).fill(super::brand::GRAPHITE))
-        .default_pos([310.0, 75.0])
+        .default_pos([344.0, 75.0])
         .default_width(650.0)
         .max_height(panel_height + 70.0)
         , "Control Panel & Research", &mut open, |ui| {

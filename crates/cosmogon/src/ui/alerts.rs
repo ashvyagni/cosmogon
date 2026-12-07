@@ -60,7 +60,7 @@ pub fn panel(mut contexts: EguiContexts, mut state: ResMut<UiState>, mut notices
     let ctx = contexts.ctx_mut()?;
     let mut open = state.alerts_open;
     let height=(ctx.available_rect().height()-150.0).max(240.0);
-    super::brand::window(ctx, egui::Window::new("Sound & Alerts").default_pos([325.0, 75.0]).default_width(600.0).max_height(height), "Sound & Alerts", &mut open, |ui| {
+    super::brand::window(ctx, egui::Window::new("Sound & Alerts").default_pos([344.0, 75.0]).default_width(600.0).max_height(height), "Sound & Alerts", &mut open, |ui| {
         super::brand::tabs(ui, "alerts_tabs", &mut state.alerts_tab, &[(0, "Inbox", ""), (1, "Sound", ""), (2, "Routing", "")], 13.5);
         ui.add_space(10.0);
         super::brand::settle(ui, "alerts_tab", state.alerts_tab);
