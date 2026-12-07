@@ -314,10 +314,24 @@ pub fn close_button(ui: &mut egui::Ui) -> egui::Response {
 /// A floating tool window in the shell's language: left-aligned title behind an ember tick and a
 /// quiet close button, instead of egui's centred title bar. Keep the `Window::new` title the
 /// same as before, since it is the id egui stores the window's position under.
+///
+/// The close button fades the window out with egui's own fade (the same `animation_time` as the
+/// fade-in) and only clears `open` once it is gone. A flag cleared elsewhere still pops: those
+/// callers stop drawing the window.
 pub fn window<R>(ctx: &egui::Context, win: egui::Window<'_>, title: &str, open: &mut bool, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
-    let mut shown = *open;
+    let key = egui::Id::new((title, "closing"));
+    let frame = ctx.cumulative_frame_nr();
+    // Live only if refreshed last frame: a flag cleared elsewhere mid-fade can't close the next opening.
+    let closing = ctx.data(|d| d.get_temp::<u64>(key)).is_some_and(|f| f + 1 >= frame);
+    let mut shown = *open && !closing;
     let mut close = false;
-    let r = win.collapsible(false).title_bar(false).open(&mut shown).show(ctx, |ui| {
+    let r = win.collapsible(false).title_bar(false).interactable(!closing).open(&mut shown).show(ctx, |ui| {
+        if closing {
+            // Dead to input while it fades, without disable()'s dimming.
+            let o = ui.opacity();
+            ui.disable();
+            ui.set_opacity(o);
+        }
         ui.horizontal(|ui| {
             let (r, _) = ui.allocate_exact_size(Vec2::new(14.0, 16.0), egui::Sense::hover());
             ui.painter().line_segment([r.left_center(), r.left_center() + Vec2::new(9.0, 0.0)], Stroke::new(2.0_f32, EMBER));
@@ -331,6 +345,14 @@ pub fn window<R>(ctx: &egui::Context, win: egui::Window<'_>, title: &str, open: 
         ui.add_space(8.0);
         add(ui)
     });
-    *open = shown && !close;
+    if closing && r.is_none() {
+        *open = false;
+        ctx.data_mut(|d| d.remove::<u64>(key));
+    } else if closing || close {
+        ctx.data_mut(|d| d.insert_temp(key, frame));
+        ctx.request_repaint();
+    } else {
+        ctx.data_mut(|d| d.remove::<u64>(key));
+    }
     r.and_then(|r| r.inner)
 }
