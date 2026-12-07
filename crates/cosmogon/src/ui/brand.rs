@@ -320,8 +320,8 @@ pub fn close_button(ui: &mut egui::Ui) -> egui::Response {
 /// callers stop drawing the window.
 pub fn window<R>(ctx: &egui::Context, win: egui::Window<'_>, title: &str, open: &mut bool, add: impl FnOnce(&mut egui::Ui) -> R) -> Option<R> {
     let key = egui::Id::new((title, "closing"));
-    let frame = ctx.cumulative_frame_nr();
-    // Live only if refreshed last frame: a flag cleared elsewhere mid-fade can't close the next opening.
+    let frame = ctx.cumulative_pass_nr();
+    // Live only if refreshed last pass (bevy_egui never advances the frame counter): a flag cleared elsewhere mid-fade can't close the next opening.
     let closing = ctx.data(|d| d.get_temp::<u64>(key)).is_some_and(|f| f + 1 >= frame);
     let mut shown = *open && !closing;
     let mut close = false;
